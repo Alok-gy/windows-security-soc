@@ -1,0 +1,98 @@
+# Event Collector + Simulator Integration Guide
+
+## OPTION 1: Simulator Only (Safe Testing)
+# Use for testing detection rules without affecting the machine
+
+# Terminal 1: Start Dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Browser: http://127.0.0.1:8000
+# Click any "Interactive Event Simulator" button
+# Result: Safe synthetic events generated, processed, incidents created
+
+## OPTION 2: Event Collector Only (Real Events)
+# Collects real Windows events from your machine continuously
+
+# Terminal 1: Start Dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Terminal 2: Start Event Collector (Run as Administrator)
+# This connects to your real Windows Event Logs
+python run_collector.py --channels Security,System,Application --interval 30
+
+# Result: Real events from your machine collected every 30 seconds
+# - Detection rules run on real events
+# - Real incidents generated
+# - Shows in dashboard in real-time
+
+## OPTION 3: Both Together (Full Demonstration)
+# Combine simulator for testing + collector for real events
+
+# Terminal 1: Start Dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Terminal 2: Start Event Collector
+python run_collector.py --interval 30
+
+# Browser: http://127.0.0.1:8000
+
+# Use simulator to test:
+# - Click "Scenario 1: 5 Failed Logins" to test brute force detection
+# - Watch real events from your machine appear in Live Event Logs
+# - See both synthetic and real incidents in Incidents & Alerts
+
+# EVENT COLLECTOR COMMANDS
+
+# Collect continuously every 30 seconds (default)
+python run_collector.py
+
+# Collect only Security events every 60 seconds
+python run_collector.py --channels Security --interval 60
+
+# Collect all channels every 15 seconds, 100 events per channel
+python run_collector.py --interval 15 --records 100
+
+# Collect once and exit
+python run_collector.py --once
+
+# SIMULATOR SCENARIOS
+
+# Scenario 1: Brute Force (5 failed logins)
+# Dashboard -> Click "Scenario 1: 5 Failed Logins"
+# Result: Detects multiple failed login attempts
+
+# Scenario 2: Account Compromise (failed logins + successful login)
+# Dashboard -> Click "Scenario 2: Brute Force + Success"
+# Result: Detects failed logins followed by successful login = compromise
+
+# Scenario 3: Suspicious Process (PowerShell execution)
+# Dashboard -> Click "Scenario 3: PowerShell Payload"
+# Result: Detects PowerShell execution which is flagged as suspicious
+
+# Scenario 4: Malicious IP (Threat Intelligence)
+# Dashboard -> Click "Scenario 4: Malicious IP (TI)"
+# Result: Detects suspicious IP 198.51.100.42 flagged by threat intel
+
+# VIEWING RESULTS
+
+# 1. SOC Overview Tab
+#    - Shows weekly statistics
+#    - Total incidents open/in-review/closed
+#    - Severity breakdown
+
+# 2. Incidents & Alerts Tab
+#    - All detected incidents
+#    - AI threat analysis
+#    - Risk scores
+#    - Add analyst comments
+#    - Change status (Open/In-review/Closed)
+
+# 3. Live Event Logs Tab
+#    - All collected events (both real and synthetic)
+#    - Timestamp, action, user, source IP
+#    - Useful for debugging what triggered an incident
+
+# 4. Threat Intel Status Tab
+#    - Shows which threat intel providers are configured
+#    - If DeepSeek API key is set, LLM analysis is active
+

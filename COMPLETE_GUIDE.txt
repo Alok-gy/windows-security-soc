@@ -1,0 +1,345 @@
+# Windows Security Monitoring SOC Dashboard
+## Complete Setup & Usage Guide
+
+---
+
+## QUICK START (5 Minutes)
+
+### Step 1: Install Dependencies
+```powershell
+cd C:\Users\Sri Krishna\Desktop\project
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### Step 2: Configure DeepSeek AI (Optional but Recommended)
+```powershell
+# Copy template
+Copy-Item .env.example .env
+
+# Edit .env and add your DeepSeek API key from https://platform.deepseek.com
+# DEEPSEEK_API_KEY=sk_live_xxxxxxxxxxxxx
+```
+
+### Step 3: Start Dashboard
+```powershell
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+Open browser: **http://127.0.0.1:8000**
+
+---
+
+## THREE WAYS TO USE THE SYSTEM
+
+### OPTION 1: Simulator Only (Safe Testing)
+**No real events, only synthetic test data**
+
+```powershell
+# Terminal 1
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Browser: Click any "Interactive Event Simulator" button
+# Scenario 1: 5 Failed Logins (Brute Force)
+# Scenario 2: Brute Force + Success (Account Compromise)
+# Scenario 3: PowerShell Payload (Suspicious Process)
+# Scenario 4: Malicious IP (Threat Intelligence)
+```
+
+**Results:**
+- ✓ 5 synthetic events generated
+- ✓ 1 alert created
+- ✓ 1 incident correlated
+- ✓ AI threat analysis generated
+- ✓ All visible in dashboard
+
+---
+
+### OPTION 2: Event Collector Only (Real Events from Your Machine)
+**Collects actual Windows Event Log entries**
+
+```powershell
+# Terminal 1: Start Dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Terminal 2: Start Collector (Run as Administrator)
+python run_collector.py
+```
+
+**What it does:**
+- Connects to your real Windows Event Logs
+- Collects events from Security, System, Application channels
+- Runs detection rules on real events
+- Creates real incidents
+- Updates dashboard every 30 seconds
+- Avoids collecting duplicate events
+
+**Stop:** Press `Ctrl+C`
+
+**Custom Options:**
+```powershell
+# Only Security events every 60 seconds
+python run_collector.py --channels Security --interval 60
+
+# All channels every 15 seconds
+python run_collector.py --interval 15
+
+# Collect once and exit
+python run_collector.py --once
+```
+
+---
+
+### OPTION 3: Both Together (Full Demo)
+**Simulator for testing + Collector for real events**
+
+```powershell
+# Terminal 1: Dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Terminal 2: Event Collector
+python run_collector.py --interval 30
+
+# Browser: http://127.0.0.1:8000
+```
+
+**Workflow:**
+1. Simulator generates synthetic brute force attempts
+2. Event Collector collects real Windows events in parallel
+3. Detection rules run on both
+4. Dashboard shows:
+   - **Live Event Logs**: Both real + synthetic events
+   - **Incidents & Alerts**: Incidents from both sources
+   - **Weekly Summary**: All incidents regardless of source
+
+---
+
+## DASHBOARD FEATURES
+
+### 📊 SOC Overview Tab
+- **Weekly Statistics**: Last 7 days incident breakdown
+- **Status Counts**: Open, In-Review, Closed incidents
+- **Severity Distribution**: High/Critical, Medium, Low
+- **Total Incidents**: All-time count
+
+### 🚨 Incidents & Alerts Tab
+- **Incident Cards** showing:
+  - Title & Incident ID
+  - Severity badge (color-coded)
+  - Risk score
+  - Correlated timeline
+  - Triggered detection rules
+  - Threat intelligence findings
+  - AI threat analysis report
+  - Recommended actions
+- **Analyst Features**:
+  - Add/edit comments on each alarm
+  - Change status: Open → In-review → Closed
+  - Approve/reject AI recommendations
+
+### ✅ Closed Alarms Tab
+- Previously closed incidents
+- Full details preserved
+- Can reopen if needed
+
+### 📜 Live Event Logs Tab
+- All collected events (real + synthetic)
+- Columns: Event ID, Timestamp, Type, Action, User, Source IP
+- Useful for understanding what triggered incidents
+
+### 🌐 Threat Intel Status Tab
+- Shows configured threat intelligence providers
+- Status of each provider connection
+- Coverage details
+
+---
+
+## KEY FEATURES
+
+✅ **Real-time Event Collection**
+- Windows Security, System, Application logs
+- Duplicate prevention via record number tracking
+- Configurable interval (5+ seconds)
+
+✅ **Detection & Correlation**
+- 4 built-in detection rules
+- 2 behavioral baselines
+- Real-time incident correlation
+
+✅ **AI-Powered Analysis**
+- DeepSeek LLM integration
+- Automatic threat investigation
+- Recommended mitigation actions
+- Graceful fallback to mock mode if API unavailable
+
+✅ **Professional UI**
+- Light, classy design
+- Real-time dashboard updates
+- Analyst comment system
+- Incident status workflow (Open/In-review/Closed)
+
+✅ **Threat Intelligence**
+- VirusTotal, AbuseIPDB, AlienVault OTX support
+- IOC extraction & enrichment
+- Confidence scoring
+- Provider-backed investigation feedback for reputation, detections, pulse counts, and network signatures
+- Missing provider responses are shown as no data, not as clean or malicious
+
+---
+
+## TROUBLESHOOTING
+
+### Events not showing after simulator click
+**Solution**: The dashboard auto-refreshes. Check:
+1. Click **Live Event Logs** tab after clicking simulator button
+2. If still empty, try **Refresh** button (top right)
+3. Check browser console for errors (F12)
+
+### Event Collector won't run
+**Solution**: Run PowerShell as Administrator
+- Collecting Security events requires admin privileges
+- System and Application channels may work without admin
+
+### DeepSeek LLM not being used
+**Solution**: 
+1. Verify `.env` file exists with `DEEPSEEK_API_KEY=sk_live_xxx`
+2. Restart dashboard: `python -m uvicorn backend.main:app --reload`
+3. Incidents will still be created with mock analysis if key missing
+
+### Port 8000 already in use
+**Solution**:
+```powershell
+python -m uvicorn backend.main:app --reload --port 8001
+# Then open http://127.0.0.1:8001
+```
+
+---
+
+## API ENDPOINTS
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| POST | `/api/pipeline/simulate?scenario=X` | Run simulator |
+| GET | `/api/overview` | Dashboard summary |
+| GET | `/api/events` | Recent events |
+| POST | `/api/incidents/{id}/status` | Change alarm status |
+| POST | `/api/incidents/{id}/comment` | Save analyst comment |
+| POST | `/api/actions/decide` | Approve/reject AI actions |
+
+---
+
+## EXAMPLE WORKFLOW
+
+**5-Minute Demonstration:**
+
+```powershell
+# 1. Start dashboard
+python -m uvicorn backend.main:app --reload --port 8000
+
+# 2. Open http://127.0.0.1:8000 in browser
+
+# 3. Click "Scenario 1: 5 Failed Logins"
+#    → Alert shows "Events Processed: 5, Alerts: 1, Incidents: 1"
+
+# 4. Go to "Incidents & Alerts" tab
+#    → See correlated "Brute Force Detection" incident
+#    → Shows timeline of 5 failed logins from student@203.0.113.10
+
+# 5. Go to "Live Event Logs" tab
+#    → See all 5 events with login_failed actions
+
+# 6. Back to incident card
+#    → Read AI threat analysis
+#    → Add comment: "False positive - test account"
+#    → Click "In-review" status button
+
+# 7. Go to "SOC Overview"
+#    → See weekly stats: 1 in-review, 0 closed
+#    → Severity breakdown updated
+
+# 8. Switch incident to "Closed"
+#    → Disappears from Incidents tab
+#    → Appears in "Closed Alarms" tab
+```
+
+---
+
+## SYSTEM ARCHITECTURE
+
+```
+Windows Event Logs
+    ↓
+Event Collector (run_collector.py)
+    ↓
+Raw Events
+    ↓
+Normalization
+    ↓
+SQLite Storage (events.db)
+    ├→ Detection Rules → Alerts
+    ├→ Baselines → Deviations
+    ├→ Correlation Engine → Incidents
+    ├→ Risk Scoring
+    ├→ IOC Extraction → Threat Intel
+    ├→ DeepSeek LLM → AI Analysis
+    └→ Dashboard Display
+
+OR
+
+Simulator (triggerSim)
+    ↓
+Synthetic Events
+    ↓
+[Same pipeline as above]
+```
+
+---
+
+## TESTING
+
+All 48 tests passing ✓
+
+```powershell
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Tests cover:
+- Event collection & normalization
+- Detection rule evaluation
+- Baseline deviation detection
+- Incident correlation
+- Risk scoring
+- Threat intelligence enrichment
+- End-to-end scenarios
+
+---
+
+## NEXT STEPS
+
+1. **Try the simulator** first to understand the workflow
+2. **Run event collector** to see real events from your system
+3. **Add comments** to incidents for documentation
+4. **Change incident status** to practice the workflow
+5. **Set up DeepSeek API** for full AI analysis
+
+---
+
+## SUPPORT
+
+If simulator events don't show:
+1. Click the simulator button again
+2. Wait for the alert popup
+3. Click "OK" to dismiss
+4. Dashboard auto-refreshes
+5. Check **Live Event Logs** or **Incidents & Alerts** tabs
+
+If real events from collector don't appear:
+1. Ensure collector is running in Terminal 2
+2. Run as Administrator (required for Security logs)
+3. Wait 30 seconds for first collection cycle
+4. Check **Live Event Logs** tab
+
+---
+
+**Everything is ready! Happy monitoring! 🛡️**

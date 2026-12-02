@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detection Rule Builder</title>
+  <style>
+    :root { color-scheme: light; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f8fb; color: #0f172a; line-height: 1.5; }
+    main { max-width: 1180px; margin: 4px auto 24px; padding: 0; }
+    .panel { background: #ffffff; border: 1px solid #e6ebf2; border-radius: 12px; padding: 20px 22px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    h1 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 600; }
+    h2 { margin: 16px 0 10px; font-size: 0.94rem; font-weight: 600; }
+    .panel > p { margin: 0 0 14px; color: #64748b; font-size: 0.84rem; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    label { display: grid; gap: 5px; font-weight: 500; font-size: 0.82rem; color: #334155; }
+    input, select, button { box-sizing: border-box; padding: 8px 10px; border: 1px solid #d5dde8; border-radius: 8px; font: inherit; font-size: 0.84rem; }
+    input:focus, select:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
+    button { cursor: pointer; background: #4f46e5; color: #ffffff; border-color: #4f46e5; font-weight: 500; }
+    button:hover { background: #4338ca; }
+    button.secondary { background: #ffffff; color: #334155; border-color: #d5dde8; }
+    button.secondary:hover { background: #f8fafc; }
+    button.danger { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    button.danger:hover { background: #fee2e2; }
+    button.cancel { background: #f1f5f9; border-color: #e2e8f0; color: #475569; }
+    .condition { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 10px; align-items: end; margin: 10px 0; }
+    .condition button { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+    .table-actions { display: flex; gap: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.84rem; }
+    th, td { border-bottom: 1px solid #e6ebf2; padding: 10px 8px; text-align: left; vertical-align: middle; }
+    th { color: #64748b; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; background: #f8fafc; }
+    .message { min-height: 1.4em; margin-top: 10px; font-weight: 500; font-size: 0.84rem; }
+    .editing-banner { display: none; background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 0.84rem; justify-content: space-between; align-items: center; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    :root[data-theme="dark"] body { background: #0b1120; color: #f1f5f9; }
+    :root[data-theme="dark"] .panel { background: #111827; border-color: #1f2937; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+    :root[data-theme="dark"] .panel > p { color: #94a3b8; }
+    :root[data-theme="dark"] label { color: #cbd5e1; }
+    :root[data-theme="dark"] input, :root[data-theme="dark"] select { background: #161f33; color: #f1f5f9; border-color: #334155; }
+    :root[data-theme="dark"] button.secondary { background: #161f33; color: #cbd5e1; border-color: #334155; }
+    :root[data-theme="dark"] button.danger, :root[data-theme="dark"] .condition button { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
+    :root[data-theme="dark"] button.cancel { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+    :root[data-theme="dark"] th { background: #161f33; color: #94a3b8; border-color: #1f2937; }
+    :root[data-theme="dark"] td { border-color: #1f2937; }
+    @media (max-width: 700px) { .grid, .condition { grid-template-columns: 1fr; } }
+  </style>
+  <script>try { if (localStorage.getItem("soc-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark"); } catch (e) {}</script>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1 id="form-heading">Detection Rule Builder</h1>
+    <p>Create and edit detection rules. Rules are stored in SQLite and evaluated against the security event stream.</p>
+    
+    <div id="editing-banner" class="editing-banner">
+      <span id="editing-text">Editing rule...</span>
+      <button type="button" class="cancel" style="padding: 4px 10px; font-size: 0.85rem;" onclick="cancelEdit()">Cancel Edit</button>
+    </div>
+
+    <form id="rule-form">
+      <div class="grid">
+        <label>Rule name <input id="name" required maxlength="120" placeholder="Multiple Failed Logins"></label>
+        <label>Event type
+          <select id="event-type">
+            <option>Any</option><option>Authentication</option><option>Process</option><option>System</option><option>Application</option>
+          </select>
+        </label>
+        <label>Time window (minutes) <input id="window" type="number" min="1" max="1440" value="10" required></label>
+        <label>Severity
+          <select id="severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select>
+        </label>
+        <label>Condition logic
+          <select id="logic"><option>AND</option><option>OR</option></select>
+        </label>
+        <label><span>Enabled</span><input id="enabled" type="checkbox" checked></label>
+      </div>
+      <h2>Conditions</h2>
+      <div id="conditions"></div>
+      <div class="actions">
+        <button type="button" class="secondary" id="add-condition">Add condition</button>
+        <button type="submit" id="submit-btn">Save rule</button>
+        <button type="button" class="cancel" id="cancel-btn" style="display: none;" onclick="cancelEdit()">Cancel</button>
+      </div>
+      <div class="message" id="message" role="status"></div>
+    </form>
+  </section>
+
+  <section class="panel" style="margin-top: 18px">
+    <h2>Configured rules</h2>
+    <table>
+      <thead><tr><th>Name</th><th>Event type</th><th>Conditions</th><th>Window</th><th>Severity</th><th>Enabled</th><th>Actions</th></tr></thead>
+      <tbody id="rules"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+  let editingRuleId = null;
+  let cachedRules = [];
+
+  const fields = [
+    ["failed_login_count", "Failed Login Count"], ["action", "Action"], ["status", "Status"],
+    ["process_name", "Process Name"], ["username", "Username"], ["source_ip", "Source IP"],
+    ["file_name", "File Name"], ["domain", "Domain"], ["url", "URL"]
+  ];
+  const operators = [
+    ["greater_than", "Greater Than"], ["less_than", "Less Than"], ["equal_to", "Equal To"],
+    ["contains", "Contains"], ["starts_with", "Starts With"], ["ends_with", "Ends With"], ["exists", "Exists"]
+  ];
+
+  function optionMarkup(items) {
+    return items.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+  }
+
+  function addCondition(field = "failed_login_count", operator = "greater_than", value = "") {
+    const row = document.createElement("div");
+    row.className = "condition";
+    row.innerHTML = `
+      <label>Field<select class="condition-field">${optionMarkup(fields)}</select></label>
+      <label>Operator<select class="condition-operator">${optionMarkup(operators)}</select></label>
+      <label>Value<input class="condition-value" placeholder="login_failed or 5" value="${escapeHtml(value ?? '')}"></label>
+      <button type="button" aria-label="Remove condition">Remove</button>`;
+    
+    const fieldSelect = row.querySelector(".condition-field");
+    const opSelect = row.querySelector(".condition-operator");
+    const valInput = row.querySelector(".condition-value");
+
+    if (field) fieldSelect.value = field;
+    if (operator) opSelect.value = operator;
+    valInput.disabled = operator === "exists";
+
+    row.querySelector("button").addEventListener("click", () => row.remove());
+    opSelect.addEventListener("change", event => {
+      valInput.disabled = event.target.value === "exists";
+      if (valInput.disabled) valInput.value = "";
+    });
+
+    document.querySelector("#conditions").appendChild(row);
+  }
+
+  function readConditions() {
+    return [...document.querySelectorAll(".condition")].map(row => ({
+      field: row.querySelector(".condition-field").value,
+      operator: row.querySelector(".condition-operator").value,
+      value: row.querySelector(".condition-value").disabled ? null : row.querySelector(".condition-value").value
+    }));
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>'"]/g, character => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", "'":"&#39;", "\"":"&quot;"}[character]));
+  }
+
+  async function loadRules() {
+    const response = await fetch("/api/detection-rules");
+    cachedRules = await response.json();
+    document.querySelector("#rules").innerHTML = cachedRules.map(rule => `
+      <tr>
+        <td><strong>${escapeHtml(rule.name)}</strong></td>
+        <td>${escapeHtml(rule.event_type)}</td>
+        <td>${(rule.conditions || []).map(condition => `${escapeHtml(condition.field)} ${escapeHtml(condition.operator)} ${escapeHtml(condition.value ?? '')}`).join(` <b>${escapeHtml(rule.logic)}</b> `)}</td>
+        <td>${rule.time_window_minutes} min</td>
+        <td><span style="font-weight: 600; text-transform: uppercase; font-size: 0.85rem;">${escapeHtml(rule.severity)}</span></td>
+        <td>${rule.enabled ? "<span style='color: #16a34a; font-weight: bold;'>Yes</span>" : "<span style='color: #dc2626;'>No</span>"}</td>
+        <td>
+          <div class="table-actions">
+            <button type="button" class="secondary" onclick="editRule(${rule.id})">Edit</button>
+            <button type="button" class="danger" onclick="removeRule(${rule.id})">Delete</button>
+          </div>
+        </td>
+      </tr>`).join("");
+  }
+
+  function editRule(ruleId) {
+    const rule = cachedRules.find(r => r.id === ruleId);
+    if (!rule) return;
+
+    editingRuleId = rule.id;
+    document.querySelector("#name").value = rule.name || "";
+    document.querySelector("#event-type").value = rule.event_type || "Any";
+    document.querySelector("#window").value = rule.time_window_minutes || 10;
+    document.querySelector("#severity").value = rule.severity || "medium";
+    document.querySelector("#logic").value = rule.logic || "AND";
+    document.querySelector("#enabled").checked = !!rule.enabled;
+
+    // Populate conditions
+    document.querySelector("#conditions").replaceChildren();
+    if (rule.conditions && rule.conditions.length > 0) {
+      rule.conditions.forEach(cond => {
+        addCondition(cond.field, cond.operator, cond.value);
+      });
+    } else {
+      addCondition();
+    }
+
+    // UI state for editing
+    document.querySelector("#form-heading").textContent = "Edit Detection Rule";
+    document.querySelector("#submit-btn").textContent = "Update rule";
+    document.querySelector("#cancel-btn").style.display = "inline-block";
+    document.querySelector("#editing-banner").style.display = "flex";
+    document.querySelector("#editing-text").textContent = `Editing rule #${rule.id}: "${rule.name}"`;
+    document.querySelector("#message").textContent = "";
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    editingRuleId = null;
+    document.querySelector("#rule-form").reset();
+    document.querySelector("#enabled").checked = true;
+    document.querySelector("#conditions").replaceChildren();
+    addCondition();
+
+    document.querySelector("#form-heading").textContent = "Detection Rule Builder";
+    document.querySelector("#submit-btn").textContent = "Save rule";
+    document.querySelector("#cancel-btn").style.display = "none";
+    document.querySelector("#editing-banner").style.display = "none";
+    document.querySelector("#message").textContent = "";
+  }
+
+  async function removeRule(ruleId) {
+    if (!confirm("Are you sure you want to delete this detection rule?")) return;
+    const response = await fetch(`/api/detection-rules/${ruleId}`, {method: "DELETE"});
+    if (response.ok) {
+      if (editingRuleId === ruleId) cancelEdit();
+      loadRules();
+    }
+  }
+
+  document.querySelector("#add-condition").addEventListener("click", () => addCondition());
+  
+  document.querySelector("#rule-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = document.querySelector("#message");
+    const payload = {
+      name: document.querySelector("#name").value,
+      event_type: document.querySelector("#event-type").value,
+      time_window_minutes: Number(document.querySelector("#window").value),
+      severity: document.querySelector("#severity").value,
+      logic: document.querySelector("#logic").value,
+      enabled: document.querySelector("#enabled").checked,
+      conditions: readConditions()
+    };
+
+    try {
+      let response;
+      if (editingRuleId) {
+        response = await fetch(`/api/detection-rules/${editingRuleId}`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+      } else {
+        response = await fetch("/api/detection-rules", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+      }
+
+      const data = await response.json();
+      if (!response.ok) {
+        message.style.color = "#dc2626";
+        message.textContent = data.detail || "Could not save rule";
+        return;
+      }
+
+      message.style.color = "#16a34a";
+      message.textContent = editingRuleId ? "Rule updated successfully." : "Rule saved successfully.";
+      cancelEdit();
+      loadRules();
+    } catch (err) {
+      message.style.color = "#dc2626";
+      message.textContent = "Error communicating with server: " + err;
+    }
+  });
+
+  addCondition();
+  loadRules().catch(() => { document.querySelector("#message").textContent = "Start the FastAPI backend to load rules."; });
+</script>
+</body>
+</html>

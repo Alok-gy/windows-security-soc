@@ -1,0 +1,128 @@
+# Cyber Threat Detection SOC - Local Deployment Guide
+
+## 📋 Overview
+This guide covers deploying the real Windows Event Monitoring & AI-Assisted Threat Analysis SOC locally for real-time threat detection (not simulation).
+
+## 🚀 Quick Start (3 steps)
+
+### Step 1: Start the Dashboard Backend
+Terminal 1:
+cd "C:\Users\akalo\OneDrive\Desktop\cyber threat\project"
+python -m uvicorn backend.main:app --reload --port 8000
+
+Open browser: http://127.0.0.1:8000/
+
+### Step 2: Start Real Event Collection (Run as Administrator)
+Terminal 2 (Run as Administrator):
+cd "C:\Users\akalo\OneDrive\Desktop\cyber threat\project"
+python run_collector.py --channels Security,System,Application --records 50 --interval 30
+
+### Step 3: Verify Configuration
+Terminal 3:
+python verify_threat_intel.py
+curl http://127.0.0.1:8000/api/threat-intel/status
+
+## ✅ What's Configured
+
+### Threat Intelligence Providers (All Authenticated ✓)
+- VirusTotal: AUTHENTICATED
+- AbuseIPDB: AUTHENTICATED
+- OTX (AlienVault): AUTHENTICATED
+
+All API keys are configured in the .env file with real authentication.
+
+## 🔍 How Real Monitoring Works
+
+The system monitors Windows Event Logs in real-time:
+1. Collector reads live Security/System/Application logs
+2. Events normalized to security actions
+3. Evaluated against 30+ detection rules
+4. IPs/domains checked against threat intelligence
+5. AI analyzes and recommends mitigations
+6. Analyst approves or rejects each action
+
+### Windows Events Monitored
+- 4624: Successful logon
+- 4625: Failed logon (triggers brute-force detection)
+- 4688: Process creation
+- 4690: Process termination
+- 4720-4735: Account/group changes
+- 5156-5157: Network connections
+
+## 📊 Dashboard Features
+
+### Analyst Approval Workflow
+1. View incident with all correlated events
+2. Read AI threat investigation report
+3. Review recommended mitigations
+4. Click Approve/Reject for each action
+5. Add analyst comments
+6. Update incident status (Open → In Review → Closed)
+
+## 🔧 Collector Commands
+
+# Continuous collection (recommended)
+python run_collector.py --channels Security --records 100 --interval 20
+
+# Collect for 1 hour
+python run_collector.py --channels Security,System --records 50 --interval 30 --duration 3600
+
+# Fast collection (10 second intervals)
+python run_collector.py --channels Security --records 30 --interval 10
+
+## 🔐 API Key Verification
+
+# Quick check - all providers
+python verify_threat_intel.py
+
+# Check via HTTP
+curl http://127.0.0.1:8000/api/threat-intel/status
+
+## 📈 Trigger Real Incidents
+
+### Generate Failed Logins (Brute-Force Detection)
+$cred = New-Object System.Management.Automation.PSCredential("BADUSER", (ConvertTo-SecureString "BADPASS" -AsPlainText -Force))
+for ($i = 1; $i -le 5; $i++) {
+    try { Invoke-Command -ComputerName localhost -Credential $cred -ScriptBlock {} } catch {}
+    Start-Sleep -Seconds 2
+}
+
+### View Collected Events
+python << 'PYTHON'
+import sqlite3
+conn = sqlite3.connect('events.db')
+c = conn.cursor()
+c.execute('''SELECT action, COUNT(*) as count FROM events GROUP BY action''')
+for row in c.fetchall():
+    print(f"{row[0]}: {row[1]}")
+conn.close()
+PYTHON
+
+## 🐛 Troubleshooting
+
+If dashboard doesn't open:
+- Check backend is running: curl http://127.0.0.1:8000/
+- If error, restart backend in Terminal 1
+
+If no events collected:
+- Run collector as Administrator
+- Verify with: Get-WinEvent -ListLog Security
+
+If threat intel not showing:
+- Run: python verify_threat_intel.py
+- Check: cat .env
+
+## 📝 Production Checklist
+
+- [ ] Restrict CORS to localhost only
+- [ ] Add authentication layer
+- [ ] Enable SSL/TLS encryption
+- [ ] Move API keys to secure vault
+- [ ] Set up log aggregation
+- [ ] Configure incident alerting
+- [ ] Enable database backups
+- [ ] Monitor API rate limits
+
+---
+Version: 1.0.0 (Live Monitoring)
+Last Updated: 2026-11-06

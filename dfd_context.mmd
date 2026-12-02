@@ -1,0 +1,36 @@
+graph TD
+    subgraph External
+        User[User / SOC Analyst]
+        Windows[Windows Endpoint<br/>Event Logs]
+        TI[Threat Intel]\nVirusTotal / AbuseIPDB / OTX]
+    end
+    subgraph System
+        Collector[Python Event Collector]
+        Normalization[Event Normalization]
+        Storage[(SQLite Database)]
+        Detection[Detection Rules]
+        Baseline[Baseline Engine]
+        Correlation[Event Correlation]
+        Scoring[Risk Scoring]
+        IOC[IOC Extraction]
+        TI_Enrich[Threat Intel Enrichment]
+        LLM[LLM Investigator]
+        Dashboard[SOC Dashboard]
+        Approval[Human Approval]
+    end
+    Windows -->|Raw Events| Collector
+    Collector -->|Raw Events| Normalization
+    Normalization -->|Normalized| Storage
+    Storage --> Detection
+    Storage --> Baseline
+    Detection -->|Detections| Correlation
+    Baseline -->|Deviations| Correlation
+    Correlation -->|Incidents| Scoring
+    Scoring -->|Scored| IOC
+    IOC -->|Indicators| TI_Enrich
+    TI -->|Reputation| TI_Enrich
+    TI_Enrich --> LLM
+    Correlation --> LLM
+    LLM --> Dashboard
+    Dashboard --> Approval
+    Approval --> Storage

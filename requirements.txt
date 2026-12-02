@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+pywin32
+requests
+openai>=1.0.0
+python-dotenv
+jinja2
+pytest
+numpy
+scikit-learn
