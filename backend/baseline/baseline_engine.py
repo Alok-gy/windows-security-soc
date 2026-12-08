@@ -59,6 +59,8 @@ class BaselineEngine:
             and _matches_event_type(event, rule.event_type)
         ]
         actual_value, matching_events = self._metric(rule, candidates)
+        if rule.baseline_type == "login_hours" and not matching_events:
+            return None
         if not _is_deviation(actual_value, rule):
             return None
         expected_summary = _expected_summary(rule)
@@ -110,7 +112,14 @@ class BaselineEngine:
         if rule.baseline_type == "login_hours":
             matches = [event for event in candidates if not _inside_login_hours(event, rule.start_time, rule.end_time)]
             return float(len(matches)), matches
-        return float(len(candidates)), candidates
+        security_relevant = [
+            event for event in candidates
+            if str(event.get("status") or "").lower() != "info"
+            or event.get("source_ip")
+            or event.get("process_name")
+            or event.get("file_name")
+        ]
+        return float(len(security_relevant)), security_relevant
 
 
 def _is_deviation(actual: float, rule: BaselineRule) -> bool:

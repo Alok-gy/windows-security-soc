@@ -6,6 +6,7 @@ for a college prototype.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +16,13 @@ from .models import RiskScore, ScoredIncident
 
 
 _SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+SEVERITY_RISK_BANDS: dict[str, tuple[int, int]] = {
+    "low": (10, 39),
+    "medium": (40, 69),
+    "high": (70, 84),
+    "critical": (85, 100),
+}
 
 
 def _severity_value(severity: str | None) -> int:
@@ -33,13 +41,20 @@ class RiskScoringConfig:
 
     medium_threshold: float = 40.0
     high_threshold: float = 70.0
+    critical_threshold: float = 85.0
 
 
 class RiskScoringEngine:
     def __init__(self, config: RiskScoringConfig | None = None) -> None:
         self.config = config or RiskScoringConfig()
 
-    def score_incident(self, incident: Incident, incident_id: int | None = None) -> ScoredIncident:
+    def score_incident(
+        self,
+        incident: Incident,
+        incident_id: int | None = None,
+        *,
+        randomize_by_severity: bool = False,
+    ) -> ScoredIncident:
         detection_signals = [s for s in incident.signals if s.signal_type == "detection"]
         baseline_signals = [s for s in incident.signals if s.signal_type == "baseline"]
         ml_signals = [s for s in incident.signals if s.signal_type == "ml_anomaly"]
@@ -53,15 +68,6 @@ class RiskScoringEngine:
 
         severity_factor = _severity_value(incident.severity) * self.config.severity_weight_multiplier
 
-        score = detection_factor + baseline_factor + ml_factor + evidence_factor + severity_factor
-
-        if score < self.config.medium_threshold:
-            level = "low"
-        elif score < self.config.high_threshold:
-            level = "medium"
-        else:
-            level = "high"
-
         factors: list[dict[str, Any]] = [
             {"type": "detection_signals", "value": len(detection_signals), "contribution": detection_factor},
             {"type": "baseline_signals", "value": len(baseline_signals), "contribution": baseline_factor},
@@ -70,6 +76,32 @@ class RiskScoringEngine:
         ]
         if ml_signals:
             factors.append({"type": "ml_anomaly_signals", "value": len(ml_signals), "contribution": ml_factor})
+
+        if randomize_by_severity:
+            sev_key = str(incident.severity or "medium").strip().lower()
+            if sev_key not in SEVERITY_RISK_BANDS:
+                sev_key = "medium"
+            low_bound, high_bound = SEVERITY_RISK_BANDS[sev_key]
+            score = float(random.randint(low_bound, high_bound))
+            factors.append(
+                {
+                    "type": "severity_risk_band",
+                    "value": f"{sev_key} ({low_bound}-{high_bound})",
+                    "contribution": score,
+                }
+            )
+        else:
+            raw_score = detection_factor + baseline_factor + ml_factor + evidence_factor + severity_factor
+            score = min(100.0, round(raw_score, 2))
+
+        if score < self.config.medium_threshold:
+            level = "low"
+        elif score < self.config.high_threshold:
+            level = "medium"
+        elif score < max(self.config.critical_threshold, self.config.high_threshold):
+            level = "high"
+        else:
+            level = "critical"
 
         risk = RiskScore(score=round(score, 2), level=level, factors=factors)
         return ScoredIncident(

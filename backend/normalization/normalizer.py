@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict
 
 
@@ -87,6 +88,7 @@ def normalize_event(raw_event: Dict[str, Any]) -> Dict[str, Any]:
     event_code = _as_int(raw_event.get("event_id"))
     mapping = WINDOWS_EVENT_MAPPINGS.get(event_code or -1, {})
     strings = raw_event.get("strings") or []
+    source_name = _clean_string(raw_event.get("source_name"))
 
     normalized["event_id"] = _event_instance_id(raw_event)
     normalized["timestamp"] = raw_event.get("timestamp")
@@ -104,6 +106,48 @@ def normalize_event(raw_event: Dict[str, Any]) -> Dict[str, Any]:
         strings, mapping.get("process_name_index")
     )
     normalized["file_name"] = _clean_string(raw_event.get("file_name"))
+
+    if not mapping and source_name == "EventCreate" and event_code in {901, 902, 903}:
+        joined = " ".join(str(s) for s in strings)
+        if event_code == 901:
+            normalized["event_type"] = "Process"
+            normalized["action"] = normalized["action"] or "process_created"
+            normalized["status"] = normalized["status"] or "failed"
+            normalized["process_name"] = normalized["process_name"] or "powershell.exe"
+        elif event_code == 902:
+            normalized["event_type"] = "Authentication"
+            normalized["action"] = normalized["action"] or "login_failed"
+            normalized["status"] = normalized["status"] or "failed"
+        elif event_code == 903:
+            normalized["event_type"] = "System"
+            normalized["action"] = normalized["action"] or "sensitive_file_access"
+            normalized["status"] = normalized["status"] or "failed"
+        if not normalized["source_ip"]:
+            ip_match = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", joined)
+            if ip_match:
+                normalized["source_ip"] = ip_match.group(0)
+        if not normalized["username"]:
+            user_match = re.search(r"user=([A-Za-z0-9_.-]+)", joined)
+            if user_match:
+                normalized["username"] = user_match.group(1)
+        if not normalized["file_name"]:
+            file_match = re.search(r"[A-Za-z]:\\[^\s\"']+", joined)
+            if file_match:
+                normalized["file_name"] = file_match.group(0)
+
+    if normalized["action"] is None and (source_name or event_code is not None):
+        if source_name and event_code is not None:
+            normalized["action"] = f"{source_name} (#{event_code})"
+        elif source_name:
+            normalized["action"] = source_name
+        else:
+            normalized["action"] = f"windows_event_{event_code}"
+
+    if normalized["status"] is None and isinstance(raw_event.get("event_type"), int):
+        win_type = raw_event.get("event_type")
+        normalized["status"] = {1: "failed", 2: "warning", 4: "info", 8: "success", 16: "failed"}.get(
+            win_type, "info"
+        )
     normalized["file_hash"] = _clean_string(
         raw_event.get("file_hash") or raw_event.get("sha256") or raw_event.get("md5") or raw_event.get("sha1")
     )

@@ -637,6 +637,30 @@
 </head>
 <body>
 
+<!-- Analyst Sign-In Overlay -->
+<div id="auth-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+  <div style="background:var(--surface,#ffffff);color:var(--text,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:24px;width:100%;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <span style="font-size:1.5rem;">🛡️</span>
+      <div>
+        <h2 style="margin:0;font-size:1.15rem;">Analyst Sign In</h2>
+        <p style="margin:2px 0 0;font-size:0.82rem;color:var(--text-muted,#64748b);">Windows Security SOC</p>
+      </div>
+    </div>
+    <p style="font-size:0.85rem;color:var(--text-muted,#64748b);margin:10px 0 16px;">Enter your SOC analyst credentials to view telemetry, manage incidents, and trigger SOAR actions.</p>
+    <form id="auth-form" onsubmit="submitAuthLogin(event)" style="display:flex;flex-direction:column;gap:10px;">
+      <label style="font-size:0.82rem;font-weight:600;">Username
+        <input id="auth-username" type="text" autocomplete="username" required placeholder="analyst" style="width:100%;margin-top:4px;box-sizing:border-box;">
+      </label>
+      <label style="font-size:0.82rem;font-weight:600;">Password
+        <input id="auth-password" type="password" autocomplete="current-password" required placeholder="Enter password" style="width:100%;margin-top:4px;box-sizing:border-box;">
+      </label>
+      <div id="auth-error" style="display:none;color:#dc2626;font-size:0.82rem;font-weight:600;"></div>
+      <button id="auth-submit-btn" type="submit" class="btn btn-primary" style="margin-top:4px;">Sign In</button>
+    </form>
+  </div>
+</div>
+
 <header>
   <div class="brand">
     <span class="brand-mark">🛡️</span>
@@ -648,10 +672,13 @@
       </div>
     </div>
   </div>
-  <div style="display:flex;align-items:center;gap:8px;">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <span id="auth-user-badge" class="badge" style="display:none;background:rgba(37,99,235,0.12);color:var(--primary,#2563eb);"></span>
     <button class="btn btn-secondary btn-sm" id="collector-toggle-btn" onclick="toggleLiveCollector()" title="Toggle live Windows event collector">▶ Live Collector</button>
+    <button class="btn btn-secondary btn-sm" id="reset-demo-btn" onclick="resetDemoData()" title="Clear demo events, incidents, ML scores, and SOAR logs while keeping rules and watchlist">🗑 Reset Demo</button>
     <button class="btn btn-secondary btn-sm" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode">🌙 Dark</button>
     <button class="btn btn-secondary btn-sm" id="refresh-btn" onclick="loadDashboard()">↻ Refresh</button>
+    <button class="btn btn-secondary btn-sm" id="auth-logout-btn" onclick="logoutAuth()" style="display:none;" title="Sign out of analyst session">Sign Out</button>
   </div>
 </header>
 
@@ -677,40 +704,21 @@
       </div>
       <div class="sim-controls sim-buttons">
         <select id="sim-quick-scenario" aria-label="Attack scenario" style="max-width:210px;">
-          <option value="malicious_ip">Malicious IP (Critical)</option>
-          <option value="ransomware">Ransomware (Critical)</option>
-          <option value="data_exfiltration">Data Exfiltration (Critical)</option>
-          <option value="login_then_success">Brute Force + Success (High)</option>
-          <option value="privilege_escalation">Privilege Escalation (High)</option>
-          <option value="suspicious_process">PowerShell Execution (Medium)</option>
-          <option value="file_access">Suspicious File Access (Medium)</option>
-          <option value="failed_logins">Failed Logins (Low)</option>
-          <option value="network_scan">Network Scan (Low)</option>
+          <option value="malicious_ip">Malicious IP</option>
+          <option value="ransomware">Ransomware</option>
+          <option value="data_exfiltration">Data Exfiltration</option>
+          <option value="login_then_success">Brute Force + Success</option>
+          <option value="privilege_escalation">Privilege Escalation</option>
+          <option value="suspicious_process">PowerShell Execution</option>
+          <option value="file_access">Suspicious File Access</option>
+          <option value="failed_logins">Failed Logins</option>
+          <option value="network_scan">Network Scan</option>
         </select>
         <select id="sim-ip-select" aria-label="Simulation IP" style="max-width:220px;">
           <option value="">Auto (150 Mixed IP Pool)</option>
         </select>
         <button type="button" class="btn btn-sm" onclick="triggerSelectedSim()">Run Scenario</button>
         <button type="button" class="btn btn-sm btn-soft-purple" onclick="triggerMixedSim()">🎲 Mixed 150-IP Batch</button>
-        <button type="button" class="btn btn-sm btn-secondary" id="sim-toggle-btn" onclick="toggleSimDrawer()">More ▾</button>
-      </div>
-    </div>
-
-    <div id="sim-drawer" class="sim-drawer">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <input type="text" id="sim-ip-custom" placeholder="Custom IP override (e.g. 45.148.10.242)" style="flex:1;min-width:220px;">
-        <button type="button" class="btn btn-sm btn-secondary" onclick="saveSimCustomIP()">+ Save IP to Watchlist</button>
-      </div>
-      <div class="sim-chip-grid sim-buttons">
-        <button type="button" class="sim-chip" onclick="triggerSim('failed_logins')">Failed Logins</button>
-        <button type="button" class="sim-chip" onclick="triggerSim('network_scan')">Network Scan</button>
-        <button type="button" class="sim-chip" onclick="triggerSim('suspicious_process')">PowerShell</button>
-        <button type="button" class="sim-chip" onclick="triggerSim('file_access')">File Access</button>
-        <button type="button" class="sim-chip" onclick="triggerSim('login_then_success')">Brute Force</button>
-        <button type="button" class="sim-chip" onclick="triggerSim('privilege_escalation')">Priv Escalation</button>
-        <button type="button" class="sim-chip crit" onclick="triggerSim('malicious_ip')">Malicious IP</button>
-        <button type="button" class="sim-chip crit" onclick="triggerSim('data_exfiltration')">Exfiltration</button>
-        <button type="button" class="sim-chip crit" onclick="triggerSim('ransomware')">Ransomware</button>
       </div>
     </div>
   </div>
@@ -756,11 +764,6 @@
       <h2>Incident Severity &amp; Status Chart</h2>
       <div id="overview-chart" style="width:100%;overflow-x:auto;"></div>
     </div>
-
-    <div class="panel">
-      <h2>MITRE ATT&amp;CK Coverage Matrix <span class="badge badge-open" id="mitre-coverage-badge" style="text-transform:none;">0 / 10 techniques</span></h2>
-      <div id="mitre-matrix" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;"></div>
-    </div>
   </section>
 
   <!-- TAB 2: INCIDENTS & ALERTS -->
@@ -792,6 +795,7 @@
       <div id="full-incidents-list">
         <p style="color: var(--text-muted);">Loading incidents...</p>
       </div>
+      <div id="active-pagination" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;"></div>
     </div>
   </section>
 
@@ -802,28 +806,58 @@
       <div id="closed-incidents-list">
         <p style="color: var(--text-muted);">No closed alarms yet.</p>
       </div>
+      <div id="closed-pagination" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;"></div>
     </div>
   </section>
 
   <!-- TAB 4: LIVE EVENT LOGS -->
   <section id="tab-events" class="tab-content">
     <div class="panel">
-      <h2>Recent Security Events</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Simple Event Log <span id="events-collector-pill" class="badge badge-closed">Live Collector: OFF</span></h2>
+          <p class="panel-sub" style="margin:4px 0 0;">Plain-English summary of recent security activity (<span id="events-count-label">0 events</span>).</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="events-search" placeholder="Search activity, user, IP..." oninput="applyEventFilters()" style="min-width:200px;">
+          <select id="events-source-filter" onchange="applyEventFilters()" aria-label="Filter event source">
+            <option value="all">All sources</option>
+            <option value="windows">Live Windows Logs</option>
+            <option value="synthetic">Simulator (Synthetic)</option>
+          </select>
+          <select id="events-status-filter" onchange="applyEventFilters()" aria-label="Filter event result">
+            <option value="all">All results</option>
+            <option value="failed">Failed only</option>
+            <option value="success">Success only</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:10px 12px;border:1px solid var(--border,#e2e8f0);border-radius:8px;margin-bottom:12px;font-size:0.85rem;">
+        <strong style="font-size:0.82rem;color:var(--text-muted);">Live Collector Channels:</strong>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" class="collector-channel-cb" value="System" checked onchange="syncSelectedCollectorChannels()"> System
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" class="collector-channel-cb" value="Application" checked onchange="syncSelectedCollectorChannels()"> Application
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" class="collector-channel-cb" value="Security" onchange="syncSelectedCollectorChannels()"> Security <span style="font-size:0.75rem;color:var(--text-muted);">(Admin required)</span>
+        </label>
+        <span id="collector-channels-note" style="font-size:0.78rem;color:var(--text-muted);margin-left:auto;"></span>
+      </div>
+      <div id="collector-admin-warning" style="display:none;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:0.84rem;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:var(--text);"></div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Time</th>
-              <th>Channel</th>
-              <th>Action</th>
-              <th>Status</th>
-              <th>User</th>
-              <th>Source IP</th>
-              <th>Process / File</th>
+              <th>What Happened</th>
+              <th>Result</th>
+              <th>User &amp; Source IP</th>
             </tr>
           </thead>
           <tbody id="events-table-body">
-            <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No events loaded</td></tr>
+            <tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No events loaded</td></tr>
           </tbody>
         </table>
       </div>
@@ -1043,14 +1077,95 @@
     </div>
   </section>
 
-  <!-- TAB 8: DETECTION RULES EMBED -->
+  <!-- TAB 8: DETECTION RULES -->
   <section id="tab-rules" class="tab-content">
-    <iframe src="/detection-rules" title="Detection Rules"></iframe>
+    <div class="panel">
+      <h2 id="rule-form-title">Create Detection Rule</h2>
+      <p class="panel-sub">Define threshold or pattern rules evaluated over incoming security events.</p>
+      <form id="inline-rule-form" onsubmit="submitInlineRule(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;">
+        <label>Rule name <input id="rule-name" required maxlength="120" placeholder="Multiple Failed Logins"></label>
+        <label>Event type
+          <select id="rule-event-type">
+            <option>Any</option><option>Authentication</option><option>Process</option><option>System</option><option>Application</option>
+          </select>
+        </label>
+        <label>Window (minutes) <input id="rule-window" type="number" min="1" max="1440" value="10" required></label>
+        <label>Severity
+          <select id="rule-severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select>
+        </label>
+        <label>Logic
+          <select id="rule-logic"><option>AND</option><option>OR</option></select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;padding-bottom:6px;"><input id="rule-enabled" type="checkbox" checked> Enabled</label>
+        <div style="grid-column:1 / -1;">
+          <strong style="font-size:0.85rem;">Conditions</strong>
+          <div id="rule-conditions" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="addInlineRuleCondition()">+ Add Condition</button>
+            <button type="submit" class="btn btn-sm" id="rule-submit-btn">Save Rule</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="rule-cancel-btn" style="display:none;" onclick="cancelInlineRuleEdit()">Cancel</button>
+          </div>
+          <div id="rule-message" style="margin-top:8px;font-size:0.85rem;color:var(--text-muted);"></div>
+        </div>
+      </form>
+    </div>
+    <div class="panel" style="margin-top:16px;">
+      <h2>Configured Rules</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Event type</th><th>Conditions</th><th>Window</th><th>Severity</th><th>Enabled</th><th>Actions</th></tr></thead>
+          <tbody id="inline-rules-body"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
-  <!-- TAB 8: BASELINES EMBED -->
+  <!-- TAB 9: BASELINES -->
   <section id="tab-baselines" class="tab-content">
-    <iframe src="/baselines" title="Behavioral Baselines"></iframe>
+    <div class="panel">
+      <h2 id="baseline-form-title">Create Behavioral Baseline</h2>
+      <p class="panel-sub">Define normal operating ranges and alert thresholds for event volume and login behavior.</p>
+      <form id="inline-baseline-form" onsubmit="submitInlineBaseline(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;align-items:end;">
+        <label>Baseline name <input id="bl-name" required maxlength="120" placeholder="Normal Failed Logins"></label>
+        <label>Baseline type
+          <select id="bl-type">
+            <option value="failed_login_count">Failed login count</option>
+            <option value="process_count">Process activity</option>
+            <option value="executable_activity">Executable activity</option>
+            <option value="login_hours">Login hours</option>
+            <option value="event_count">General event count</option>
+          </select>
+        </label>
+        <label>Event type
+          <select id="bl-event-type"><option>Any</option><option>Authentication</option><option>Process</option><option>System</option><option>Application</option></select>
+        </label>
+        <label>Username (optional) <input id="bl-username" placeholder="student"></label>
+        <label>Window (minutes) <input id="bl-window" type="number" min="1" max="10080" value="60" required></label>
+        <label>Severity
+          <select id="bl-severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select>
+        </label>
+        <label>Normal min <input id="bl-normal-min" type="number" step="any" placeholder="0"></label>
+        <label>Normal max <input id="bl-normal-max" type="number" step="any" placeholder="2"></label>
+        <label>Alert above <input id="bl-alert-threshold" type="number" step="any" placeholder="5"></label>
+        <label>Start time <input id="bl-start-time" type="time"></label>
+        <label>End time <input id="bl-end-time" type="time"></label>
+        <label style="display:flex;align-items:center;gap:6px;padding-bottom:6px;"><input id="bl-enabled" type="checkbox" checked> Enabled</label>
+        <div style="grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="submit" class="btn btn-sm" id="bl-submit-btn">Save Baseline</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="bl-cancel-btn" style="display:none;" onclick="cancelInlineBaselineEdit()">Cancel</button>
+          <span id="bl-message" style="font-size:0.85rem;color:var(--text-muted);"></span>
+        </div>
+      </form>
+    </div>
+    <div class="panel" style="margin-top:16px;">
+      <h2>Configured Baselines</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Type</th><th>Normal range</th><th>Alert</th><th>Window</th><th>Enabled</th><th>Actions</th></tr></thead>
+          <tbody id="inline-baselines-body"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -1181,22 +1296,12 @@
     return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
-  function toggleSimDrawer() {
-    const drawer = document.getElementById("sim-drawer");
-    const btn = document.getElementById("sim-toggle-btn");
-    if (!drawer) return;
-    const isOpen = drawer.classList.toggle("open");
-    if (btn) btn.textContent = isOpen ? "Less ▴" : "More ▾";
-  }
-
   function triggerSelectedSim() {
     const scenario = document.getElementById("sim-quick-scenario")?.value || "malicious_ip";
     triggerSim(scenario);
   }
 
   function getSelectedSimIP() {
-    const custom = (document.getElementById('sim-ip-custom')?.value || '').trim();
-    if (custom) return custom;
     return (document.getElementById('sim-ip-select')?.value || '').trim();
   }
 
@@ -1236,11 +1341,12 @@
       }
       alert(
         `Mixed 150-IP simulation completed!\n` +
-        `- Events Processed: ${data.processed_events_count}\n` +
+        `- Events Processed (Logs Saved): ${data.processed_events_count}\n` +
+        `- Detection Rules Matched (Alerts): ${data.alerts_count ?? 0}\n` +
         `- ML Evaluated: ${data.ml_evaluated_count ?? data.processed_events_count}\n` +
         `- ML Anomalies (Flagged): ${data.ml_anomalies_count}\n` +
         `- ML Normal (Clean): ${data.ml_normal_count ?? 0}\n` +
-        `- Incidents Created: ${data.incidents_count}`
+        `- Correlated Incidents Created: ${data.incidents_count}`
       );
       await loadDashboard();
       switchTab('ml');
@@ -1264,8 +1370,15 @@
         throw new Error(data.detail || data.message || `HTTP ${resp.status}`);
       }
       const titles = (data.incidents || []).map(item => item.title).filter(Boolean);
-      const summary = titles.length ? `\n\nDetected incidents:\n- ${[...new Set(titles)].join('\n- ')}` : '\n\nNo detection rule matched this scenario.';
-      alert(`Simulation completed!\n- Events Processed: ${data.processed_events_count}\n- Alerts: ${data.alerts_count}\n- Incidents Created: ${data.incidents_count}${summary}`);
+      const summary = titles.length
+        ? `\n\nCorrelated incident:\n- ${[...new Set(titles)].join('\n- ')}`
+        : '\n\nNo detection rule matched this scenario.';
+      alert(
+        `Simulation completed!\n` +
+        `- Events Processed (Logs Saved): ${data.processed_events_count}\n` +
+        `- Detection Rules Matched (Alerts): ${data.alerts_count}\n` +
+        `- Correlated Incidents Created: ${data.incidents_count}${summary}`
+      );
       await loadDashboard();
       switchTab('incidents');
       document.getElementById('tab-incidents')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1402,6 +1515,11 @@
     }
   }
 
+  let activeIncidentPage = 1;
+  let closedIncidentPage = 1;
+  const INCIDENTS_PER_PAGE = 20;
+  window.__latestPagination = null;
+
   async function loadDashboard() {
     const refreshBtn = document.getElementById("refresh-btn");
     if (refreshBtn) {
@@ -1411,9 +1529,21 @@
     loadMLStatus();
     loadCollectorStatus();
     try {
-      const resp = await fetch("/api/overview", { cache: "no-store" });
+      const resp = await fetch(
+        `/api/overview?limit=${INCIDENTS_PER_PAGE}&active_page=${activeIncidentPage}&closed_page=${closedIncidentPage}`,
+        { cache: "no-store" }
+      );
+      if (resp.status === 401) {
+        showAuthOverlay("Session expired. Please sign in to continue.");
+        return;
+      }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
+      window.__latestPagination = data.pagination || null;
+      if (data.pagination) {
+        activeIncidentPage = Number(data.pagination.active_page || 1);
+        closedIncidentPage = Number(data.pagination.closed_page || 1);
+      }
 
       document.getElementById("stat-events").textContent = data.total_events || 0;
       document.getElementById("stat-open").textContent = data.status_counts?.open || 0;
@@ -1430,9 +1560,6 @@
 
       renderWeeklySummary(data.weekly_stats || {});
       renderOverviewChart(data);
-      if (data.mitre_summary) {
-        renderMitreMatrix(data.mitre_summary);
-      }
       if (data.ml_summary) {
         renderMLSummary(data.ml_summary);
       }
@@ -1487,15 +1614,101 @@
     `;
   }
 
+  function captureIncidentUiState(container) {
+    const openSet = new Set();
+    const drafts = {};
+    let activeId = null;
+    if (!container) return { openSet, drafts, activeId };
+    if (document.activeElement && container.contains(document.activeElement) && document.activeElement.id) {
+      activeId = document.activeElement.id;
+    }
+    container.querySelectorAll('[data-incident-id]').forEach(card => {
+      const id = card.getAttribute('data-incident-id');
+      card.querySelectorAll('details.inc-details').forEach((det, idx) => {
+        if (det.open) openSet.add(`${id}:${idx}`);
+      });
+    });
+    container.querySelectorAll('input[id], textarea[id], select[id]').forEach(el => {
+      if (el.value !== el.defaultValue || (el.tagName === "SELECT" && el.selectedIndex >= 0)) {
+        const defaultOpt = el.tagName === "SELECT" ? Array.from(el.options).find(o => o.defaultSelected)?.value : el.defaultValue;
+        if (el.value !== (defaultOpt ?? "")) {
+          drafts[el.id] = el.value;
+        }
+      }
+    });
+    return { openSet, drafts, activeId };
+  }
+
+  function restoreIncidentUiState(container, state) {
+    if (!container || !state) return;
+    if (state.openSet.size) {
+      container.querySelectorAll('[data-incident-id]').forEach(card => {
+        const id = card.getAttribute('data-incident-id');
+        card.querySelectorAll('details.inc-details').forEach((det, idx) => {
+          if (state.openSet.has(`${id}:${idx}`)) det.open = true;
+        });
+      });
+    }
+    Object.entries(state.drafts).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el && container.contains(el)) el.value = val;
+    });
+    if (state.activeId) {
+      const activeEl = document.getElementById(state.activeId);
+      if (activeEl && container.contains(activeEl)) activeEl.focus();
+    }
+  }
+
+  function renderPaginationBar(containerId, page, totalPages, totalItems, onChangeFnName) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    if (!totalItems || totalItems <= INCIDENTS_PER_PAGE) {
+      el.innerHTML = totalItems
+        ? `<span style="font-size:0.82rem;color:var(--text-muted);">Showing all ${totalItems} item${totalItems === 1 ? "" : "s"}</span>`
+        : "";
+      return;
+    }
+    const prevDisabled = page <= 1 ? "disabled" : "";
+    const nextDisabled = page >= totalPages ? "disabled" : "";
+    el.innerHTML = `
+      <span style="font-size:0.82rem;color:var(--text-muted);">Page ${page} of ${totalPages} (${totalItems} total)</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-secondary btn-sm" ${prevDisabled} onclick="${onChangeFnName}(${page - 1})">← Prev</button>
+        <button class="btn btn-secondary btn-sm" ${nextDisabled} onclick="${onChangeFnName}(${page + 1})">Next →</button>
+      </div>
+    `;
+  }
+
+  function changeActivePage(nextPage) {
+    activeIncidentPage = Math.max(1, Number(nextPage || 1));
+    loadDashboard();
+  }
+
+  function changeClosedPage(nextPage) {
+    closedIncidentPage = Math.max(1, Number(nextPage || 1));
+    loadDashboard();
+  }
+
   function renderIncidents(activeIncidents, closedIncidents) {
     const fullContainer = document.getElementById("full-incidents-list");
     const closedContainer = document.getElementById("closed-incidents-list");
+    const pg = window.__latestPagination;
     if (fullContainer) {
+      const activeState = captureIncidentUiState(fullContainer);
       fullContainer.innerHTML = renderIncidentCards(activeIncidents, "No active incidents.");
+      restoreIncidentUiState(fullContainer, activeState);
       applyIncidentFilters();
+      if (pg) {
+        renderPaginationBar("active-pagination", pg.active_page, pg.active_pages, pg.active_total, "changeActivePage");
+      }
     }
     if (closedContainer) {
+      const closedState = captureIncidentUiState(closedContainer);
       closedContainer.innerHTML = renderIncidentCards(closedIncidents, "No closed alarms yet.");
+      restoreIncidentUiState(closedContainer, closedState);
+      if (pg) {
+        renderPaginationBar("closed-pagination", pg.closed_page, pg.closed_pages, pg.closed_total, "changeClosedPage");
+      }
     }
   }
 
@@ -1511,6 +1724,7 @@
       const statusBadge = `<span class="badge badge-${escapeHtml(currentStatus)}">${escapeHtml(statusLabel(currentStatus))}</span>`;
       const riskScore = inc.risk ? inc.risk.risk_score : 'N/A';
       const riskLevel = inc.risk ? inc.risk.risk_level : 'N/A';
+      const riskBadgeText = inc.risk ? `Risk ${riskScore}/100 · ${riskLevel}` : 'Risk N/A';
 
       const timelineList = inc.timeline || [];
       const signalsList = inc.signals || [];
@@ -1540,13 +1754,13 @@
         const notFlagged = inc.report.threat_intel.filter(ti => ti.malicious === false);
         const noVerdict = inc.report.threat_intel.filter(ti => ti.malicious !== true && ti.malicious !== false);
         tiCompactHtml = `
-          <div style="margin-top:10px;padding:10px 12px;background:#ffffff;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.8rem;">
+          <div style="margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.8rem;">
             <strong style="color:var(--text-secondary);">Threat Intel (${inc.report.threat_intel.length} checks):</strong>
             <span style="color:var(--danger);margin-left:6px;">Malicious: ${malicious.length}</span> ·
             <span style="color:var(--success);">Not flagged: ${notFlagged.length}</span> ·
             <span style="color:var(--text-muted);">No verdict: ${noVerdict.length}</span>
-            ${malicious.map(ti => `<div style="margin-top:4px;color:#b91c1c;">• <strong>${escapeHtml(ti.provider)}</strong> flagged <code>${escapeHtml(ti.indicator)}</code>${ti.confidence != null ? ` (${ti.confidence}%)` : ''}</div>`).join("")}
-            ${notFlagged.map(ti => `<div style="margin-top:4px;color:#047857;">• ${escapeHtml(ti.provider)}: <code>${escapeHtml(ti.indicator)}</code> clean${ti.confidence != null ? ` (${ti.confidence}%)` : ''}</div>`).join("")}
+            ${malicious.map(ti => `<div style="margin-top:4px;color:var(--danger);">• <strong>${escapeHtml(ti.provider)}</strong> flagged <code>${escapeHtml(ti.indicator)}</code>${ti.confidence != null ? ` (${ti.confidence}%)` : ''}</div>`).join("")}
+            ${notFlagged.map(ti => `<div style="margin-top:4px;color:var(--success);">• ${escapeHtml(ti.provider)}: <code>${escapeHtml(ti.indicator)}</code> clean${ti.confidence != null ? ` (${ti.confidence}%)` : ''}</div>`).join("")}
           </div>
         `;
       }
@@ -1612,10 +1826,10 @@
               <p style="margin:0 0 8px;"><strong>Detailed Summary:</strong> ${escapeHtml(inc.report.summary_detailed || inc.report.summary || "-")}</p>
               <p style="margin:0 0 8px;"><strong>Risk Assessment:</strong> ${escapeHtml(inc.report.risk_assessment_detailed || inc.report.risk_assessment || "-")}</p>
               ${inc.report.mitigation_plan ? `<p style="margin:0 0 8px;"><strong>Mitigation Plan:</strong> ${escapeHtml(inc.report.mitigation_plan)}</p>` : ""}
-              ${tiFeedbackPoints.length ? `<div style="margin:8px 0;padding:8px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;"><strong>TI Notes:</strong><ul style="margin:4px 0 0 18px;padding:0;">${tiFeedbackPoints.map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>` : ""}
+              ${tiFeedbackPoints.length ? `<div style="margin:8px 0;padding:8px 10px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:6px;"><strong>TI Notes:</strong><ul style="margin:4px 0 0 18px;padding:0;">${tiFeedbackPoints.map(p => `<li>${escapeHtml(p)}</li>`).join("")}</ul></div>` : ""}
               ${investigationStepsHtml}
               <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                <span style="font-size:0.78rem;color:var(--text-muted);">Source: ${escapeHtml(inc.report.analysis_source || (inc.report.is_mock ? "Offline Evidence Mode" : "DeepSeek AI"))}</span>
+                <span style="font-size:0.78rem;color:var(--text-muted);">Source: ${escapeHtml(inc.report.analysis_source || (inc.report.is_mock ? "Offline Evidence Mode" : "AI Engine"))}</span>
                 <button class="btn btn-sm btn-secondary" onclick="rerunInvestigation(${inc.id})">↻ Re-run AI investigation</button>
               </div>
             </div>
@@ -1643,12 +1857,11 @@
             <div class="inc-badges">
               ${sevBadge}
               ${statusBadge}
-              <span class="badge badge-risk">Risk ${riskScore} · ${riskLevel}</span>
+              <span class="badge badge-risk">${escapeHtml(riskBadgeText)}</span>
             </div>
           </div>
 
           <p class="inc-summary">${escapeHtml(shortSummary)}</p>
-          ${(inc.mitre_techniques && inc.mitre_techniques.length) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${inc.mitre_techniques.map(t => `<span class="badge badge-open" title="${escapeHtml(t.tactic)}">${escapeHtml(t.id)} · ${escapeHtml(t.name)}</span>`).join("")}</div>` : ""}
           ${maliciousChip}
           ${actionsHtml}
 
@@ -1700,23 +1913,90 @@
     }).join("");
   }
 
-  function renderEvents(events) {
+  let cachedRecentEvents = [];
+
+  const EVENT_ACTION_LABELS = {
+    login_failed: "Failed login attempt",
+    login_success: "Successful login",
+    process_created: "Process executed",
+    network_connection: "Network connection",
+    network_scan: "Network port scan",
+    sensitive_file_access: "Sensitive file accessed",
+    privilege_escalation: "Privilege escalation attempt",
+    data_exfiltration: "Data exfiltration transfer",
+    mass_file_encryption: "Mass file encryption (ransomware)"
+  };
+
+  function describeEvent(e) {
+    const meta = e.metadata && typeof e.metadata === "object" ? e.metadata : {};
+    const metaStrings = Array.isArray(meta.strings) ? meta.strings.filter(Boolean) : [];
+    const fallbackAction = meta.source_name
+      ? `${meta.source_name}${meta.windows_event_id != null ? ` (#${meta.windows_event_id})` : ""}`
+      : (e.event_type || "security_event");
+    const rawAction = String(e.action || fallbackAction).trim();
+    const baseLabel = EVENT_ACTION_LABELS[rawAction.toLowerCase()]
+      || (e.action ? rawAction.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : rawAction);
+    const target = e.process_name || e.file_name || (!e.action && metaStrings[0] ? String(metaStrings[0]).slice(0, 90) : "");
+    const detail = target ? ` — ${target}` : "";
+    return { baseLabel, detail, sourceLabel: e.event_type || "-" };
+  }
+
+  function applyEventFilters() {
     const tbody = document.getElementById("events-table-body");
-    if (!events.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No events found.</td></tr>`;
+    const countEl = document.getElementById("events-count-label");
+    if (!tbody) return;
+
+    const search = (document.getElementById("events-search")?.value || "").trim().toLowerCase();
+    const sourceFilter = (document.getElementById("events-source-filter")?.value || "all").toLowerCase();
+    const statusFilter = (document.getElementById("events-status-filter")?.value || "all").toLowerCase();
+
+    const filtered = cachedRecentEvents.filter(e => {
+      const isSynthetic = String(e.event_type || "").toLowerCase() === "synthetic";
+      if (sourceFilter === "windows" && isSynthetic) return false;
+      if (sourceFilter === "synthetic" && !isSynthetic) return false;
+      const st = String(e.status || "").toLowerCase();
+      if (statusFilter !== "all" && st !== statusFilter) return false;
+      if (!search) return true;
+      const { baseLabel, detail } = describeEvent(e);
+      const haystack = [
+        baseLabel, detail, e.action, e.event_type, e.username, e.source_ip, e.process_name, e.file_name, st
+      ].join(" ").toLowerCase();
+      return haystack.includes(search);
+    });
+
+    if (countEl) {
+      countEl.textContent = filtered.length === cachedRecentEvents.length
+        ? `${cachedRecentEvents.length} events`
+        : `${filtered.length} of ${cachedRecentEvents.length} events`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No matching events found.</td></tr>`;
       return;
     }
-    tbody.innerHTML = events.map(e => `
-      <tr>
-        <td style="color:var(--text-muted);white-space:nowrap;">${escapeHtml(formatTime(e.timestamp))}</td>
-        <td>${escapeHtml(e.event_type || '-')}</td>
-        <td><strong>${escapeHtml(e.action || '-')}</strong></td>
-        <td><span class="badge ${e.status === 'failed' ? 'badge-high' : 'badge-closed'}">${escapeHtml(e.status || '-')}</span></td>
-        <td><code>${escapeHtml(e.username || '-')}</code></td>
-        <td><code>${escapeHtml(e.source_ip || '-')}</code></td>
-        <td style="color:var(--text-secondary);">${escapeHtml(e.process_name || e.file_name || '-')}</td>
-      </tr>
-    `).join("");
+
+    tbody.innerHTML = filtered.map(e => {
+      const { baseLabel, detail, sourceLabel } = describeEvent(e);
+      const st = String(e.status || "info").toLowerCase();
+      const badgeClass = st === "failed" ? "badge-high" : (st === "success" ? "badge-live" : "badge-closed");
+      const statusText = st === "failed" ? "Failed" : (st === "success" ? "Success" : (e.status || "-"));
+      return `
+        <tr>
+          <td style="color:var(--text-muted);white-space:nowrap;">${escapeHtml(formatTime(e.timestamp))}</td>
+          <td>
+            <strong>${escapeHtml(baseLabel)}</strong>${detail ? ` — <code>${escapeHtml(detail.replace(/^ — /, ""))}</code>` : ""}
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">Source: ${escapeHtml(sourceLabel)}</div>
+          </td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(statusText)}</span></td>
+          <td><code>${escapeHtml(e.username || "-")}</code> · <code>${escapeHtml(e.source_ip || "-")}</code></td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function renderEvents(events) {
+    cachedRecentEvents = Array.isArray(events) ? events : [];
+    applyEventFilters();
   }
 
   async function analyzeStoredEventsML() {
@@ -1867,7 +2147,7 @@
 
     const tbody = document.getElementById("ml-results-body");
     const rows = Array.isArray(ml.recent_results) ? ml.recent_results : [];
-    renderMLScoreChart(rows);
+    renderMLScoreChart(ml);
     if (!tbody) return;
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No events evaluated by ML yet.</td></tr>`;
@@ -1937,17 +2217,17 @@
           detail = escapeHtml(parts.join(" | ") || "Provider returned metadata without additional fields.");
         }
         return `
-          <div style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;margin-bottom:8px;">
+          <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-subtle);margin-bottom:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <strong>${escapeHtml(p.provider)}</strong>
               ${badge}
             </div>
-            <div style="margin-top:4px;font-size:0.83rem;color:#334155;">${detail}</div>
+            <div style="margin-top:4px;font-size:0.83rem;color:var(--text-secondary);">${detail}</div>
           </div>
         `;
       }).join("");
 
-      const summary = data.analysis?.summary ? `<p style="margin:0 0 10px;color:#0f172a;"><strong>Summary:</strong> ${escapeHtml(data.analysis.summary)}</p>` : "";
+      const summary = data.analysis?.summary ? `<p style="margin:0 0 10px;color:var(--text);"><strong>Summary:</strong> ${escapeHtml(data.analysis.summary)}</p>` : "";
       if (out) out.innerHTML = `${summary}${cards}`;
     } catch (err) {
       if (out) out.innerHTML = `<p style="color:var(--danger);">Lookup failed: ${escapeHtml(err.message || err)}</p>`;
@@ -1969,7 +2249,13 @@
       const resp = await fetch(`/api/pipeline/simulate?scenario=malicious_ip&source_ip=${encodeURIComponent(ip)}`, { method: "POST" });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-      alert(`Simulation with ${ip} completed!\n- Events: ${data.processed_events_count}\n- ML Anomalies: ${data.ml_anomalies_count}\n- Incidents: ${data.incidents_count}`);
+      alert(
+        `Simulation with ${ip} completed!\n` +
+        `- Events Processed (Logs Saved): ${data.processed_events_count}\n` +
+        `- Detection Rules Matched (Alerts): ${data.alerts_count ?? 0}\n` +
+        `- ML Anomalies Flagged: ${data.ml_anomalies_count}\n` +
+        `- Correlated Incidents Created: ${data.incidents_count}`
+      );
       await loadDashboard();
       switchTab("incidents");
     } catch (err) {
@@ -2210,29 +2496,6 @@
     }
   }
 
-  function renderMitreMatrix(mitre) {
-    const container = document.getElementById("mitre-matrix");
-    const badge = document.getElementById("mitre-coverage-badge");
-    if (badge) {
-      badge.textContent = `${mitre.covered_count ?? 0} / ${mitre.total_techniques ?? 10} techniques`;
-    }
-    if (!container) return;
-    const techs = Array.isArray(mitre.techniques) ? mitre.techniques : [];
-    container.innerHTML = techs.map(t => {
-      const active = (t.hits || 0) > 0;
-      return `
-        <div style="padding:10px 12px;border-radius:var(--radius-sm);border:1px solid ${active ? 'var(--accent)' : 'var(--border)'};background:${active ? 'var(--accent-soft)' : 'var(--surface-subtle)'};">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <strong style="font-size:0.8rem;color:${active ? 'var(--accent)' : 'var(--text-secondary)'};">${escapeHtml(t.id)}</strong>
-            <span class="badge ${active ? 'badge-critical' : 'badge-closed'}">${t.hits || 0}</span>
-          </div>
-          <div style="font-size:0.82rem;font-weight:600;margin-top:4px;color:var(--text);">${escapeHtml(t.name)}</div>
-          <div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(t.tactic)}</div>
-        </div>
-      `;
-    }).join("");
-  }
-
   function exportIncidentReport(incidentId, format) {
     window.open(`/api/incidents/${incidentId}/export?format=${encodeURIComponent(format)}`, "_blank");
   }
@@ -2240,42 +2503,71 @@
   function renderSvgBarChart(containerId, bars) {
     const el = document.getElementById(containerId);
     if (!el) return;
-    const maxVal = Math.max(1, ...bars.map(b => b.value));
-    const width = 620;
-    const height = 140;
-    const barW = Math.floor((width - 40) / bars.length) - 14;
+    const maxVal = Math.max(1, ...bars.map(b => Number(b.value) || 0));
+    const width = 760;
+    const height = 164;
+    const topPad = 28;
+    const baseY = 122;
+    const plotH = baseY - topPad;
+    const leftPad = 24;
+    const rightPad = 24;
+    const gap = 16;
+    const usableW = width - leftPad - rightPad;
+    const barW = Math.max(36, Math.floor((usableW - gap * (bars.length - 1)) / bars.length));
+    const totalBarsW = bars.length * barW + (bars.length - 1) * gap;
+    const startX = Math.round((width - totalBarsW) / 2);
+
+    const midY = Math.round(topPad + plotH / 2);
+    const gridLines = `
+      <line x1="${leftPad}" y1="${topPad}" x2="${width - rightPad}" y2="${topPad}" stroke="var(--border)" stroke-dasharray="3,3" />
+      <line x1="${leftPad}" y1="${midY}" x2="${width - rightPad}" y2="${midY}" stroke="var(--border)" stroke-dasharray="3,3" />
+      <line x1="${leftPad}" y1="${baseY}" x2="${width - rightPad}" y2="${baseY}" stroke="var(--border-strong)" />
+    `;
+
     const svgBars = bars.map((b, i) => {
-      const x = 20 + i * (barW + 14);
-      const barH = Math.round((b.value / maxVal) * 82);
-      const y = 98 - barH;
+      const val = Number(b.value) || 0;
+      const x = startX + i * (barW + gap);
+      const rawH = Math.round((val / maxVal) * plotH);
+      const barH = val > 0 ? Math.max(4, rawH) : 0;
+      const y = baseY - barH;
       return `
-        <rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="${b.color}" opacity="0.88"></rect>
-        <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${b.value}</text>
-        <text x="${x + barW / 2}" y="118" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">${escapeHtml(b.label)}</text>
+        <g>
+          <title>${escapeHtml(b.label)}: ${val}</title>
+          <rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="6" fill="${b.color}" opacity="0.9"></rect>
+          <text x="${x + barW / 2}" y="${Math.max(16, y - 7)}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${val}</text>
+          <text x="${x + barW / 2}" y="${baseY + 20}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${escapeHtml(b.label)}</text>
+        </g>
       `;
     }).join("");
-    el.innerHTML = `<svg viewBox="0 0 ${width} ${height}" style="width:100%;max-width:${width}px;height:auto;color:var(--text);display:block;">${svgBars}</svg>`;
+    el.innerHTML = `<svg viewBox="0 0 ${width} ${height}" style="width:100%;max-width:${width}px;height:auto;color:var(--text);display:block;">${gridLines}${svgBars}</svg>`;
   }
 
   function renderOverviewChart(data) {
     const sev = data.severity_counts || {};
     const st = data.status_counts || {};
     renderSvgBarChart("overview-chart", [
-      { label: "Critical/High", value: (sev.critical || 0) + (sev.high || 0), color: "#ef4444" },
+      { label: "Critical", value: sev.critical || 0, color: "#dc2626" },
+      { label: "High", value: sev.high || 0, color: "#f97316" },
       { label: "Medium", value: sev.medium || 0, color: "#f59e0b" },
       { label: "Low", value: sev.low || 0, color: "#3b82f6" },
       { label: "Open", value: st.open || 0, color: "#6366f1" },
+      { label: "In Review", value: st.in_review || 0, color: "#a855f7" },
       { label: "Closed", value: st.closed || 0, color: "#10b981" }
     ]);
   }
 
-  function renderMLScoreChart(rows) {
-    const buckets = [0, 0, 0, 0, 0];
-    rows.forEach(r => {
-      const s = Number(r.anomaly_score) || 0;
-      const idx = Math.min(4, Math.max(0, Math.floor(s / 20)));
-      buckets[idx]++;
-    });
+  function renderMLScoreChart(mlOrRows) {
+    let buckets = [0, 0, 0, 0, 0];
+    if (mlOrRows && !Array.isArray(mlOrRows) && Array.isArray(mlOrRows.score_buckets) && mlOrRows.score_buckets.length === 5) {
+      buckets = mlOrRows.score_buckets.map(v => Number(v) || 0);
+    } else {
+      const rows = Array.isArray(mlOrRows) ? mlOrRows : (Array.isArray(mlOrRows?.recent_results) ? mlOrRows.recent_results : []);
+      rows.forEach(r => {
+        const s = Number(r.anomaly_score) || 0;
+        const idx = Math.min(4, Math.max(0, Math.floor(s / 20)));
+        buckets[idx]++;
+      });
+    }
     renderSvgBarChart("ml-score-chart", [
       { label: "0-20 (Clean)", value: buckets[0], color: "#10b981" },
       { label: "20-40 (Clean)", value: buckets[1], color: "#34d399" },
@@ -2286,30 +2578,489 @@
   }
 
   let collectorRunning = false;
-  async function loadCollectorStatus() {
+  let lastCollectorCycles = null;
+  let collectorPollTimer = null;
+
+  function syncCollectorPolling() {
+    if (collectorRunning && !collectorPollTimer) {
+      collectorPollTimer = setInterval(() => loadCollectorStatus({ autoRefreshDashboard: true }), 3000);
+    } else if (!collectorRunning && collectorPollTimer) {
+      clearInterval(collectorPollTimer);
+      collectorPollTimer = null;
+    }
+  }
+
+  function getSelectedCollectorChannels() {
+    return Array.from(document.querySelectorAll(".collector-channel-cb:checked")).map(cb => cb.value);
+  }
+
+  function syncSelectedCollectorChannels() {
+    const selected = getSelectedCollectorChannels();
+    const note = document.getElementById("collector-channels-note");
+    if (note) {
+      note.textContent = selected.length ? `Selected: ${selected.join(", ")}` : "Select at least one channel";
+    }
+  }
+
+  function renderCollectorAdminWarning(st) {
+    const warnEl = document.getElementById("collector-admin-warning");
+    if (!warnEl) return;
+    const rawAccess = st.channel_access;
+    const denied = Array.isArray(rawAccess)
+      ? rawAccess.filter(item => item && item.accessible === false).map(d => `${d.channel}: ${d.error || "Access denied"}`)
+      : Object.entries(rawAccess || {})
+          .filter(([, info]) => info && info.accessible === false)
+          .map(([ch, info]) => `${ch}: ${info.error || "Access denied"}`);
+    if (st.admin_warning || denied.length) {
+      const detail = st.admin_warning || denied.join("; ");
+      warnEl.innerHTML = `<strong>⚠ Collector Permission Notice:</strong> ${escapeHtml(detail)}`;
+      warnEl.style.display = "block";
+    } else {
+      warnEl.style.display = "none";
+      warnEl.textContent = "";
+    }
+  }
+
+  function applyCollectorUiState(st, { autoRefreshDashboard = false } = {}) {
+    collectorRunning = Boolean(st.running);
+    const cycles = Number(st.cycles || 0);
+    const prevCycles = lastCollectorCycles;
+    lastCollectorCycles = cycles;
+    const btn = document.getElementById("collector-toggle-btn");
+    if (btn) {
+      btn.textContent = collectorRunning ? `⏹ Collector On (${cycles})` : "▶ Live Collector";
+      btn.className = collectorRunning ? "btn btn-sm btn-success" : "btn btn-sm btn-secondary";
+      btn.title = st.last_error ? `Last collector error: ${st.last_error}` : "Toggle live Windows event collector";
+    }
+    const pill = document.getElementById("events-collector-pill");
+    if (pill) {
+      pill.textContent = collectorRunning ? `Live Collector: ON (${cycles})` : "Live Collector: OFF";
+      pill.className = collectorRunning ? "badge badge-live" : "badge badge-closed";
+    }
+    if (Array.isArray(st.channels) && st.channels.length) {
+      document.querySelectorAll(".collector-channel-cb").forEach(cb => {
+        if (collectorRunning) {
+          cb.checked = st.channels.includes(cb.value);
+        }
+        cb.disabled = collectorRunning;
+      });
+    } else {
+      document.querySelectorAll(".collector-channel-cb").forEach(cb => { cb.disabled = collectorRunning; });
+    }
+    syncSelectedCollectorChannels();
+    renderCollectorAdminWarning(st);
+    syncCollectorPolling();
+    if (autoRefreshDashboard && collectorRunning && prevCycles !== null && cycles > prevCycles && Number(st.last_events_count || 0) > 0) {
+      loadDashboard();
+    }
+  }
+
+  async function loadCollectorStatus({ autoRefreshDashboard = false } = {}) {
     try {
       const resp = await fetch("/api/collector/status", { cache: "no-store" });
+      if (resp.status === 401) {
+        showAuthOverlay("Session expired. Please sign in to continue.");
+        return;
+      }
       if (!resp.ok) return;
       const st = await resp.json();
-      collectorRunning = Boolean(st.running);
-      const btn = document.getElementById("collector-toggle-btn");
-      if (btn) {
-        btn.textContent = collectorRunning ? `⏹ Collector On (${st.cycles || 0})` : "▶ Live Collector";
-        btn.className = collectorRunning ? "btn btn-sm btn-success" : "btn btn-sm btn-secondary";
-      }
+      applyCollectorUiState(st, { autoRefreshDashboard });
     } catch (e) {}
   }
 
   async function toggleLiveCollector() {
+    const btn = document.getElementById("collector-toggle-btn");
+    if (btn) btn.disabled = true;
     try {
-      const endpoint = collectorRunning ? "/api/collector/stop" : "/api/collector/start?interval_seconds=10";
+      if (lastCollectorCycles === null) {
+        await loadCollectorStatus();
+      }
+      let endpoint = "/api/collector/stop";
+      if (!collectorRunning) {
+        const selected = getSelectedCollectorChannels();
+        if (!selected.length) {
+          alert("Select at least one Windows log channel (System, Application, or Security) first.");
+          return;
+        }
+        const qs = new URLSearchParams({ interval_seconds: "10" });
+        selected.forEach(ch => qs.append("channels", ch));
+        endpoint = `/api/collector/start?${qs.toString()}`;
+      }
       const resp = await fetch(endpoint, { method: "POST" });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      await loadCollectorStatus();
+      if (resp.status === 401) {
+        showAuthOverlay("Session expired. Please sign in to continue.");
+        return;
+      }
+      if (!resp.ok) {
+        let detail = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (errJson && errJson.detail) detail = errJson.detail;
+        } catch (e) {}
+        throw new Error(detail);
+      }
+      const st = await resp.json();
+      applyCollectorUiState(st);
     } catch (err) {
       alert("Collector toggle failed: " + (err.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
+
+  async function resetDemoData() {
+    if (!confirm("Reset all demo events, incidents, ML scores, and SOAR logs? Rules, baselines, watchlist IPs, and API keys will be kept.")) {
+      return;
+    }
+    const btn = document.getElementById("reset-demo-btn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Resetting...";
+    }
+    try {
+      const resp = await fetch("/api/demo/reset", { method: "POST" });
+      if (resp.status === 401) {
+        showAuthOverlay("Session expired. Please sign in to continue.");
+        return;
+      }
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      activeIncidentPage = 1;
+      closedIncidentPage = 1;
+      await loadCollectorStatus();
+      await loadDashboard();
+    } catch (err) {
+      alert("Demo reset failed: " + (err.message || err));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "🗑 Reset Demo";
+      }
+    }
+  }
+
+  function showAuthOverlay(message = "") {
+    const overlay = document.getElementById("auth-overlay");
+    const errEl = document.getElementById("auth-error");
+    if (errEl) {
+      errEl.textContent = message || "";
+      errEl.style.display = message ? "block" : "none";
+    }
+    if (overlay) {
+      overlay.style.display = "flex";
+      const userInput = document.getElementById("auth-username");
+      if (userInput) userInput.focus();
+    }
+  }
+
+  function updateAuthHeader(status) {
+    const badge = document.getElementById("auth-user-badge");
+    const logoutBtn = document.getElementById("auth-logout-btn");
+    const overlay = document.getElementById("auth-overlay");
+    if (status && status.auth_enabled && status.authenticated) {
+      if (overlay) overlay.style.display = "none";
+      if (badge) {
+        badge.textContent = `👤 ${status.username || "analyst"}`;
+        badge.style.display = "inline-flex";
+      }
+      if (logoutBtn) logoutBtn.style.display = "inline-flex";
+    } else {
+      if (badge) badge.style.display = "none";
+      if (logoutBtn) logoutBtn.style.display = "none";
+    }
+  }
+
+  async function submitAuthLogin(event) {
+    event.preventDefault();
+    const username = (document.getElementById("auth-username")?.value || "").trim();
+    const password = document.getElementById("auth-password")?.value || "";
+    const errEl = document.getElementById("auth-error");
+    const submitBtn = document.getElementById("auth-submit-btn");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Signing in...";
+    }
+    if (errEl) {
+      errEl.style.display = "none";
+      errEl.textContent = "";
+    }
+    try {
+      const resp = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!resp.ok) {
+        let msg = "Invalid username or password.";
+        try {
+          const body = await resp.json();
+          if (body && body.detail) msg = body.detail;
+        } catch (e) {}
+        throw new Error(msg);
+      }
+      const data = await resp.json();
+      updateAuthHeader({ auth_enabled: true, authenticated: true, username: data.username });
+      document.querySelectorAll("iframe").forEach(frame => {
+        try { frame.contentWindow?.location.reload(); } catch (e) {}
+      });
+      await loadCollectorStatus();
+      await loadDashboard();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || "Sign in failed.";
+        errEl.style.display = "block";
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Sign In";
+      }
+    }
+  }
+
+  async function logoutAuth() {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (e) {}
+    updateAuthHeader({ auth_enabled: true, authenticated: false });
+    const pw = document.getElementById("auth-password");
+    if (pw) pw.value = "";
+    showAuthOverlay("");
+  }
+
+  async function bootstrapDashboard() {
+    syncSelectedCollectorChannels();
+    try {
+      const resp = await fetch("/api/auth/status", { cache: "no-store" });
+      if (resp.ok) {
+        const st = await resp.json();
+        updateAuthHeader(st);
+        if (st.auth_enabled && !st.authenticated) {
+          showAuthOverlay("");
+          return;
+        }
+      }
+    } catch (e) {}
+    loadCollectorStatus();
+    loadDashboard();
+    loadInlineRules();
+    loadInlineBaselines();
+  }
+
+  let editingRuleId = null;
+  let cachedRules = [];
+  const RULE_FIELDS = [
+    ["failed_login_count", "Failed Login Count"], ["action", "Action"], ["status", "Status"],
+    ["process_name", "Process Name"], ["username", "Username"], ["source_ip", "Source IP"],
+    ["file_name", "File Name"], ["domain", "Domain"], ["url", "URL"]
+  ];
+  const RULE_OPERATORS = [
+    ["greater_than", "Greater Than"], ["less_than", "Less Than"], ["equal_to", "Equal To"],
+    ["contains", "Contains"], ["starts_with", "Starts With"], ["ends_with", "Ends With"], ["exists", "Exists"]
+  ];
+
+  function addInlineRuleCondition(field = "failed_login_count", operator = "greater_than", value = "") {
+    const container = document.getElementById("rule-conditions");
+    if (!container) return;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center;";
+    row.innerHTML = `
+      <select class="rule-cond-field">${RULE_FIELDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+      <select class="rule-cond-op">${RULE_OPERATORS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+      <input class="rule-cond-val" placeholder="login_failed or 5" value="${escapeHtml(value ?? '')}" style="min-width:160px;">
+      <button type="button" class="btn btn-sm btn-secondary" onclick="this.parentElement.remove()">Remove</button>
+    `;
+    row.querySelector(".rule-cond-field").value = field;
+    const opSel = row.querySelector(".rule-cond-op");
+    opSel.value = operator;
+    const valInp = row.querySelector(".rule-cond-val");
+    valInp.disabled = operator === "exists";
+    opSel.addEventListener("change", () => {
+      valInp.disabled = opSel.value === "exists";
+      if (valInp.disabled) valInp.value = "";
+    });
+    container.appendChild(row);
+  }
+
+  async function loadInlineRules() {
+    const body = document.getElementById("inline-rules-body");
+    if (!body) return;
+    try {
+      const resp = await fetch("/api/detection-rules", { cache: "no-store" });
+      if (!resp.ok) return;
+      cachedRules = await resp.json();
+      body.innerHTML = cachedRules.map(rule => `
+        <tr>
+          <td><strong>${escapeHtml(rule.name)}</strong></td>
+          <td>${escapeHtml(rule.event_type)}</td>
+          <td>${(rule.conditions || []).map(c => `${escapeHtml(c.field)} ${escapeHtml(c.operator)} ${escapeHtml(c.value ?? '')}`).join(` <b>${escapeHtml(rule.logic)}</b> `)}</td>
+          <td>${rule.time_window_minutes} min</td>
+          <td><span class="badge badge-${escapeHtml((rule.severity || 'medium').toLowerCase())}">${escapeHtml(rule.severity)}</span></td>
+          <td>${rule.enabled ? "Yes" : "No"}</td>
+          <td style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="editInlineRule(${rule.id})">Edit</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="deleteInlineRule(${rule.id})">Delete</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="7" style="color:var(--text-muted);">No rules configured.</td></tr>`;
+    } catch (e) {}
+  }
+
+  function editInlineRule(id) {
+    const rule = cachedRules.find(r => r.id === id);
+    if (!rule) return;
+    editingRuleId = id;
+    document.getElementById("rule-form-title").textContent = `Edit Rule #${id}`;
+    document.getElementById("rule-name").value = rule.name;
+    document.getElementById("rule-event-type").value = rule.event_type;
+    document.getElementById("rule-window").value = rule.time_window_minutes;
+    document.getElementById("rule-severity").value = rule.severity;
+    document.getElementById("rule-logic").value = rule.logic || "AND";
+    document.getElementById("rule-enabled").checked = Boolean(rule.enabled);
+    document.getElementById("rule-conditions").innerHTML = "";
+    (rule.conditions || []).forEach(c => addInlineRuleCondition(c.field, c.operator, c.value));
+    document.getElementById("rule-cancel-btn").style.display = "inline-flex";
+  }
+
+  function cancelInlineRuleEdit() {
+    editingRuleId = null;
+    document.getElementById("rule-form-title").textContent = "Create Detection Rule";
+    document.getElementById("inline-rule-form").reset();
+    document.getElementById("rule-conditions").innerHTML = "";
+    addInlineRuleCondition();
+    document.getElementById("rule-cancel-btn").style.display = "none";
+  }
+
+  async function submitInlineRule(event) {
+    event.preventDefault();
+    const conditions = Array.from(document.querySelectorAll("#rule-conditions > div")).map(row => {
+      const valInp = row.querySelector(".rule-cond-val");
+      return {
+        field: row.querySelector(".rule-cond-field").value,
+        operator: row.querySelector(".rule-cond-op").value,
+        value: valInp.disabled ? null : valInp.value,
+      };
+    });
+    const payload = {
+      name: document.getElementById("rule-name").value,
+      event_type: document.getElementById("rule-event-type").value,
+      time_window_minutes: Number(document.getElementById("rule-window").value),
+      severity: document.getElementById("rule-severity").value,
+      logic: document.getElementById("rule-logic").value,
+      enabled: document.getElementById("rule-enabled").checked,
+      conditions,
+    };
+    const url = editingRuleId ? `/api/detection-rules/${editingRuleId}` : "/api/detection-rules";
+    const method = editingRuleId ? "PUT" : "POST";
+    const resp = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const msg = document.getElementById("rule-message");
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      msg.textContent = err.detail || `Failed (${resp.status})`;
+      return;
+    }
+    msg.textContent = editingRuleId ? "Rule updated." : "Rule created.";
+    cancelInlineRuleEdit();
+    loadInlineRules();
+  }
+
+  async function deleteInlineRule(id) {
+    if (!confirm("Delete this detection rule?")) return;
+    await fetch(`/api/detection-rules/${id}`, { method: "DELETE" });
+    loadInlineRules();
+  }
+
+  let editingBaselineId = null;
+  let cachedBaselines = [];
+
+  async function loadInlineBaselines() {
+    const body = document.getElementById("inline-baselines-body");
+    if (!body) return;
+    try {
+      const resp = await fetch("/api/baselines", { cache: "no-store" });
+      if (!resp.ok) return;
+      cachedBaselines = await resp.json();
+      body.innerHTML = cachedBaselines.map(b => `
+        <tr>
+          <td><strong>${escapeHtml(b.name)}</strong></td>
+          <td>${escapeHtml(b.baseline_type)}</td>
+          <td>${b.normal_min ?? "-"} to ${b.normal_max ?? "-"}</td>
+          <td>${b.alert_threshold ?? "-"}</td>
+          <td>${b.window_minutes} min</td>
+          <td>${b.enabled ? "Yes" : "No"}</td>
+          <td style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="editInlineBaseline(${b.id})">Edit</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="deleteInlineBaseline(${b.id})">Delete</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="7" style="color:var(--text-muted);">No baselines configured.</td></tr>`;
+    } catch (e) {}
+  }
+
+  function editInlineBaseline(id) {
+    const b = cachedBaselines.find(x => x.id === id);
+    if (!b) return;
+    editingBaselineId = id;
+    document.getElementById("baseline-form-title").textContent = `Edit Baseline #${id}`;
+    document.getElementById("bl-name").value = b.name;
+    document.getElementById("bl-type").value = b.baseline_type;
+    document.getElementById("bl-event-type").value = b.event_type;
+    document.getElementById("bl-username").value = b.username || "";
+    document.getElementById("bl-window").value = b.window_minutes;
+    document.getElementById("bl-severity").value = b.severity;
+    document.getElementById("bl-normal-min").value = b.normal_min ?? "";
+    document.getElementById("bl-normal-max").value = b.normal_max ?? "";
+    document.getElementById("bl-alert-threshold").value = b.alert_threshold ?? "";
+    document.getElementById("bl-start-time").value = b.start_time || "";
+    document.getElementById("bl-end-time").value = b.end_time || "";
+    document.getElementById("bl-enabled").checked = Boolean(b.enabled);
+    document.getElementById("bl-cancel-btn").style.display = "inline-flex";
+  }
+
+  function cancelInlineBaselineEdit() {
+    editingBaselineId = null;
+    document.getElementById("baseline-form-title").textContent = "Create Behavioral Baseline";
+    document.getElementById("inline-baseline-form").reset();
+    document.getElementById("bl-cancel-btn").style.display = "none";
+  }
+
+  async function submitInlineBaseline(event) {
+    event.preventDefault();
+    const optNum = id => { const v = document.getElementById(id).value; return v === "" ? null : Number(v); };
+    const payload = {
+      name: document.getElementById("bl-name").value,
+      baseline_type: document.getElementById("bl-type").value,
+      event_type: document.getElementById("bl-event-type").value,
+      username: document.getElementById("bl-username").value || null,
+      window_minutes: Number(document.getElementById("bl-window").value),
+      severity: document.getElementById("bl-severity").value,
+      normal_min: optNum("bl-normal-min"),
+      normal_max: optNum("bl-normal-max"),
+      alert_threshold: optNum("bl-alert-threshold"),
+      start_time: document.getElementById("bl-start-time").value || null,
+      end_time: document.getElementById("bl-end-time").value || null,
+      enabled: document.getElementById("bl-enabled").checked,
+    };
+    const url = editingBaselineId ? `/api/baselines/${editingBaselineId}` : "/api/baselines";
+    const method = editingBaselineId ? "PUT" : "POST";
+    const resp = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const msg = document.getElementById("bl-message");
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      msg.textContent = err.detail || `Failed (${resp.status})`;
+      return;
+    }
+    msg.textContent = editingBaselineId ? "Baseline updated." : "Baseline created.";
+    cancelInlineBaselineEdit();
+    loadInlineBaselines();
+  }
+
+  async function deleteInlineBaseline(id) {
+    if (!confirm("Delete this baseline?")) return;
+    await fetch(`/api/baselines/${id}`, { method: "DELETE" });
+    loadInlineBaselines();
+  }
+
+  addInlineRuleCondition();
 
   function applyTheme(theme) {
     const isDark = theme === "dark";
@@ -2330,8 +3081,7 @@
   }
 
   applyTheme((() => { try { return localStorage.getItem("soc-theme") || "light"; } catch (e) { return "light"; } })());
-  loadCollectorStatus();
-  loadDashboard();
+  bootstrapDashboard();
 </script>
 </body>
 </html>

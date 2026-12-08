@@ -22,3 +22,8 @@ Thumbs.db
 
 # Temporary repair scripts and local scratch files
 .tmp
+
+# PyInstaller build artifacts
+build/
+dist/
+

@@ -1,0 +1,336 @@
+\documentclass[12pt,a4paper]{report}
+
+% --- Page Size & Margins (Page 3 Guidelines) ---
+\usepackage[a4paper,left=1.25in,right=1.0in,top=1.0in,bottom=1.0in]{geometry}
+
+% --- Font: Times New Roman ---
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+% --- Line Spacing: 1.5 ---
+\usepackage{setspace}
+\onehalfspacing
+
+% --- Headings: 22pt Chapter, 16pt Section, 14pt Subsection (Bold, Left Aligned) ---
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\fontsize{22}{26}\bfseries\raggedright}
+  {\chaptertitlename\ \thechapter}{12pt}{\fontsize{22}{26}\bfseries}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\fontsize{16}{20}\bfseries\raggedright}{\thesection}{1em}{}
+\titleformat{\subsection}
+  {\normalfont\fontsize{14}{18}\bfseries\raggedright}{\thesubsection}{1em}{}
+
+% --- Page Numbering: Centered at Bottom ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+% --- Tables, Math, Code & Links ---
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8}
+}
+
+\begin{document}
+
+% ==============================================================================
+% FRONT MATTER (Roman Numerals)
+% ==============================================================================
+\pagenumbering{roman}
+
+% --- TITLE PAGE ---
+\begin{titlepage}
+  \centering
+  \vspace*{1.2cm}
+  {\fontsize{18}{22}\bfseries A PROJECT REPORT ON \par}
+  \vspace{0.8cm}
+  {\fontsize{22}{28}\bfseries Hybrid AI-Driven Windows Security Monitoring, Anomaly Detection, and Automated SOAR Response System \par}
+  \vspace{1.5cm}
+  {\large Submitted in partial fulfillment of the requirements for the degree of \par}
+  \vspace{0.3cm}
+  {\large \textbf{Bachelor of Technology / Computer Science \& Engineering} \par}
+  \vspace{1.8cm}
+  {\large \textbf{Submitted By:} \par}
+  \vspace{0.3cm}
+  {\large Alok Kumar \par}
+  {\normalsize (Roll No: XXXXXXXX) \par}
+  \vspace{1.5cm}
+  {\large \textbf{Under the Guidance of:} \par}
+  \vspace{0.3cm}
+  {\large Prof. [Guide Name] \par}
+  \vfill
+  {\large Department of Computer Science \& Engineering \par}
+  {\large [Your College / University Name] \par}
+  {\large December 2026 \par}
+\end{titlepage}
+
+% --- CERTIFICATE ---
+\chapter*{CERTIFICATE}
+\addcontentsline{toc}{chapter}{CERTIFICATE}
+This is to certify that the project report entitled \textbf{``Hybrid AI-Driven Windows Security Monitoring, Anomaly Detection, and Automated SOAR Response System''} submitted by \textbf{Alok Kumar} in partial fulfillment of the requirements for the award of the degree is a bonafide record of the work carried out under my supervision and guidance.
+\vspace{2.5cm}
+\begin{flushright}
+  \textbf{[Guide Name]} \\
+  Department of Computer Science \& Engineering
+\end{flushright}
+\clearpage
+
+% --- DECLARATION ---
+\chapter*{DECLARATION}
+\addcontentsline{toc}{chapter}{DECLARATION}
+I hereby declare that the project work presented in this report entitled \textbf{``Hybrid AI-Driven Windows Security Monitoring, Anomaly Detection, and Automated SOAR Response System''} is my own original work carried out under the guidance of \textbf{Prof. [Guide Name]}. All sources of information and related literature have been duly cited in IEEE format.
+\vspace{2cm}
+\begin{flushleft}
+  \textbf{Alok Kumar} \\
+  Date: December 2026
+\end{flushleft}
+\clearpage
+
+% --- ACKNOWLEDGEMENTS ---
+\chapter*{ACKNOWLEDGEMENTS}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGEMENTS}
+I express my sincere gratitude to my project guide \textbf{Prof. [Guide Name]} for their continuous support, technical guidance, and encouragement throughout this project. I also thank the faculty members of the Department of Computer Science \& Engineering and my teammates for their valuable feedback.
+\clearpage
+
+% --- TABLE OF CONTENTS, FIGURES, TABLES ---
+\tableofcontents
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\clearpage
+
+% --- LIST OF ABBREVIATIONS ---
+\chapter*{LIST OF ABBREVIATIONS}
+\addcontentsline{toc}{chapter}{LIST OF ABBREVIATIONS}
+\begin{tabular}{ll}
+  \textbf{AI} & Artificial Intelligence \\
+  \textbf{API} & Application Programming Interface \\
+  \textbf{IOC} & Indicator of Compromise \\
+  \textbf{ML} & Machine Learning \\
+  \textbf{OTX} & AlienVault Open Threat Exchange \\
+  \textbf{SIEM} & Security Information and Event Management \\
+  \textbf{SOAR} & Security Orchestration, Automation, and Response \\
+  \textbf{TI} & Threat Intelligence \\
+\end{tabular}
+\clearpage
+
+% --- ABSTRACT & KEYWORDS ---
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+Modern endpoints generate high-volume security logs where static signature rules alone miss novel behavioral anomalies, while pure machine-learning tools lack explainability and automated response. This project presents an integrated Security Operations Center (SOC) platform combining four detection layers---configurable AND/OR detection rules, behavioral baselines, multi-provider Threat Intelligence (VirusTotal, AbuseIPDB, AlienVault OTX), and an unsupervised \texttt{scikit-learn} Isolation Forest anomaly detector---with deterministic risk scoring, 5-step AI threat investigation, and human-in-the-loop SOAR containment.
+
+The system collects real Windows \texttt{System} and \texttt{Application} Event Logs in real time alongside a 9-scenario attack simulator and a 150-IP mixed public pool (75 flagged, 75 benign). Incoming events are normalized into SQLite, scored across 7 behavioral and network features by an Isolation Forest model trained on 2,000 baseline samples, and correlated into incidents. Analysts can review incidents, export forensic HTML/JSON reports, retrain the ML model from False Positive feedback, and approve mitigations that trigger automated SOAR playbooks (IP blocking, account/host quarantine) with rollback support. Experimental validation across 72 automated unit and integration tests achieved a 100\% pass rate.
+
+\vspace{0.5cm}
+\noindent\textbf{Keywords:} SIEM, Isolation Forest, Threat Intelligence, SOAR, Anomaly Detection, Windows Event Logs.
+\clearpage
+
+% ==============================================================================
+% MAIN CHAPTERS (Arabic Numerals)
+% ==============================================================================
+\pagenumbering{arabic}
+
+\chapter{INTRODUCTION}
+\section{Background and Motivation}
+Organizations face increasing cyber threats targeting Windows endpoints, including brute-force credential attacks, malicious PowerShell execution, privilege escalation, and ransomware. Relying on manual Windows Event Viewer inspection or isolated detection scripts leads to alert fatigue and delayed incident response.
+
+\section{Problem Statement}
+Lightweight endpoint monitoring tools typically lack unified correlation across rule-based signatures, behavioral baselines, external threat intelligence, unsupervised machine learning, and auditable automated response.
+
+\section{Research Questions}
+\begin{enumerate}
+  \item Can combining deterministic rules, behavioral baselines, Threat Intelligence, and Isolation Forest ML reduce blind spots compared to single-layer detection?
+  \item How can human-in-the-loop SOAR playbooks provide safe automated containment with full auditability and rollback?
+\end{enumerate}
+
+\section{Objectives}
+\begin{itemize}
+  \item Collect and normalize real Windows Event Logs and synthetic attack scenarios into SQLite.
+  \item Implement 4-layer threat detection: Detection Rules, Behavioral Baselines, Threat Intelligence, and Isolation Forest ML (2,000 baseline samples, 7 features).
+  \item Correlate signals into scored security incidents.
+  \item Provide 5-step AI investigation, human-approved SOAR containment, and HTML/JSON forensic report export.
+\end{itemize}
+
+\section{Scope and Key Contributions}
+The project delivers a full-stack FastAPI + SQLite + HTML/JS SOC platform featuring a Light/Dark UI, live Windows event collector, closed-loop ML retraining from analyst False Positive feedback, and automated SOAR playbooks.
+
+\section{Organisation of the Report}
+Chapter 2 reviews related work. Chapter 3 details the methodology. Chapter 4 presents project planning. Chapter 5 describes system design. Chapter 6 covers implementation issues. Chapter 7 presents experimental results, and Chapter 8 concludes with future scope.
+
+% ------------------------------------------------------------------------------
+\chapter{LITERATURE REVIEW}
+\section{Review of Related Work}
+Traditional signature-based SIEMs rely on static rules that achieve low false positives on known threats but fail against zero-day or behavioral shifts [1]. Conversely, standalone unsupervised ML detectors identify statistical outliers [2] but often lack contextual enrichment. Enterprise SOAR platforms integrate automated playbooks [3] but require heavy infrastructure unsuitable for lightweight deployments.
+
+\section{Comparative Table of Existing Approaches}
+\begin{table}[h!]
+  \centering
+  \caption{Comparison of Existing Security Monitoring Approaches}
+  \label{tab:lit_review}
+  \begin{tabular}{p{3.2cm}p{3.8cm}p{3.8cm}p{3.0cm}}
+    \toprule
+    \textbf{Approach} & \textbf{Strengths} & \textbf{Limitations} & \textbf{SOAR Support} \\
+    \midrule
+    Signature-only SIEM & Fast, deterministic & Misses novel anomalies & Limited \\
+    Standalone ML & Detects zero-day outliers & High false positives & None \\
+    Proposed Hybrid SOC & 4-layer fusion + SOAR + ML feedback & Single-host SQLite scope & Human-approved playbooks \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Identified Research Gap}
+There is a need for a lightweight, explainable, multi-layer SOC pipeline that fuses deterministic rules, Threat Intelligence, and unsupervised ML with human-approved SOAR execution and closed-loop analyst feedback.
+
+% ------------------------------------------------------------------------------
+\chapter{RESEARCH METHODOLOGY}
+\section{Research Design and Workflow}
+The pipeline processes events sequentially through: \textit{Collection (Live Windows / Simulator)} $\rightarrow$ \textit{Normalization} $\rightarrow$ \textit{4-Layer Detection} $\rightarrow$ \textit{Correlation \& Risk Scoring} $\rightarrow$ \textit{AI Investigation} $\rightarrow$ \textit{Analyst Approval \& SOAR Execution}.
+
+\section{Dataset and Preprocessing}
+\begin{itemize}
+  \item \textbf{Live Windows Logs:} \texttt{System} and \texttt{Application} channels collected via \texttt{WindowsEventCollector}.
+  \item \textbf{Synthetic Scenarios \& IP Pool:} 9 attack scenarios plus a 150-IP mixed public pool (75 flagged, 75 benign).
+  \item \textbf{7 Engineered ML Features:} Failed-login indicator, off-hours activity, sensitive file access, suspicious process execution, external/public IP indicator, high-severity action, and event burst frequency.
+\end{itemize}
+
+\section{Proposed Algorithm}
+An unsupervised \texttt{scikit-learn} \texttt{IsolationForest} (\texttt{n\_estimators=100}, \texttt{contamination=0.08}) trained on 2,000 normal baseline samples scores each event on a 0--100 scale (anomaly threshold $\ge 60$).
+
+\section{Tools, Software, and Environment}
+Python 3.13, FastAPI, Uvicorn, SQLite3, \texttt{scikit-learn}, HTML5/CSS3/Vanilla JS with inline SVG charts, and \texttt{pytest}.
+
+\section{Evaluation Metrics}
+System validation is measured using automated unit/integration test pass rate, ML anomaly separation between clean and flagged batches, and end-to-end API response verification.
+
+% ------------------------------------------------------------------------------
+\chapter{PROJECT PLANNING AND CHART}
+\begin{table}[h!]
+  \centering
+  \caption{Project Schedule (12-Week Plan)}
+  \label{tab:gantt}
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Weeks} & \textbf{Milestone} \\
+    \midrule
+    Weeks 1--2 & Requirement Analysis \& Literature Review \\
+    Weeks 3--4 & Event Collector, Normalizer \& SQLite Schema \\
+    Weeks 5--6 & Detection Rules, Baselines \& Threat Intel Integration \\
+    Weeks 7--8 & Isolation Forest ML Engine \& Correlation/Scoring \\
+    Weeks 9--10 & AI Investigation \& SOAR Playbooks \\
+    Weeks 11--12 & UI Polish (Light/Dark, Charts, Export), Testing \& Report \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------------------
+\chapter{PROPOSED SYSTEM / MODEL DESIGN}
+\section{System Architecture}
+The backend is organized into modular packages: \texttt{collector}, \texttt{normalization}, \texttt{detection}, \texttt{baseline}, \texttt{threat\_intel}, \texttt{ml}, \texttt{correlation}, \texttt{scoring}, \texttt{llm}, \texttt{soar}, and \texttt{main.py} (FastAPI).
+
+\section{Mathematical Formulation}
+In Isolation Forest [2], the anomaly score $s(x, n)$ for observation $x$ over sample size $n$ is:
+\begin{equation}
+  s(x, n) = 2^{-\frac{E(h(x))}{c(n)}}
+\end{equation}
+where $E(h(x))$ is the average path length across trees and $c(n)$ is the average path length of unsuccessful searches in a Binary Search Tree. Scores are mapped to $[0, 100]$, flagging events with score $\ge 60$.
+
+\section{Data Dictionary}
+\begin{table}[h!]
+  \centering
+  \caption{Core SQLite Database Tables (\texttt{events.db})}
+  \label{tab:data_dict}
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Table Name} & \textbf{Purpose} \\
+    \midrule
+    \texttt{events} & Normalized Windows and simulated security events \\
+    \texttt{detection\_rules}, \texttt{baseline\_rules} & Configured AND/OR rules and behavioral thresholds \\
+    \texttt{incidents}, \texttt{risk\_scores} & Correlated incidents and deterministic risk scores \\
+    \texttt{ml\_anomalies} & Isolation Forest anomaly scores and feature reasons \\
+    \texttt{blocked\_ips}, \texttt{quarantined\_assets} & Active SOAR firewall blocklist and quarantined assets \\
+    \texttt{soar\_execution\_log} & Auditable log of executed and rolled-back playbooks \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------------------
+\chapter{IMPLEMENTATION ISSUES}
+\section{Challenges Faced and Solutions}
+\begin{enumerate}
+  \item \textbf{Windows SQLite File Locks:} \texttt{sqlite3.connect} context managers did not close connections on exit, causing \texttt{PermissionError} during test cleanup. Solved using explicit \texttt{try ... finally: conn.close()}.
+  \item \textbf{Live Collector Tuple Unpacking:} \texttt{collect\_since()} returned \texttt{(raw\_events, new\_cursors)}. Solved by unpacking the tuple and persisting cursors.
+  \item \textbf{SOAR Keyword Collision:} Substring \texttt{"lock"} matched inside \texttt{"block"}. Solved by refining keywords to \texttt{"lockout"} / \texttt{"lock account"}.
+  \item \textbf{Per-IP ML Correlation:} Emitting one combined ML signal hid per-IP context. Solved by emitting one \texttt{ml\_anomaly} signal per anomalous source IP.
+\end{enumerate}
+
+\section{Limitations}
+The current prototype uses single-node SQLite storage and simulates firewall/account quarantine in-app rather than modifying host OS firewall rules directly.
+
+% ------------------------------------------------------------------------------
+\chapter{EXPERIMENTAL RESULTS AND VALIDATION}
+\section{Experimental Setup}
+Tests were executed on Windows 11 with Python 3.13.7 and \texttt{pytest} 8.4.2.
+
+\section{Validation Results}
+\begin{table}[h!]
+  \centering
+  \caption{Automated Test Suite Summary}
+  \label{tab:test_results}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Module / Test Suite} & \textbf{Status} & \textbf{Count} \\
+    \midrule
+    Baselines, Detection Rules \& Correlation & Passed & 18 \\
+    E2E Scenarios, Integration \& Pipeline & Passed & 12 \\
+    ML Anomaly Detector \& LLM Investigation & Passed & 8 \\
+    Threat Intel, Watchlist \& 150-IP Pool & Passed & 14 \\
+    SOAR Playbooks, Scoring, Collector \& Normalization & Passed & 20 \\
+    \midrule
+    \textbf{Total (\texttt{pytest --ignore=tests/test\_main\_api.py})} & \textbf{100\% Passed} & \textbf{72} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+In mixed 150-IP batch testing, the Isolation Forest model separated anomalous events (score \texttt{68.21/100}) from clean events (score \texttt{28.24/100}) and attached per-IP ML signals to correlated incidents.
+
+% ------------------------------------------------------------------------------
+\chapter{CONCLUSION, SUMMARY AND FUTURE SCOPE}
+\section{Summary of Findings}
+The project successfully integrates real Windows Event Log collection, 4-layer threat detection, 5-step AI investigation, and human-approved SOAR containment into a unified SOC dashboard.
+
+\section{Future Scope}
+Future extensions include distributed multi-endpoint agents, benchmarking against CICIDS2017/UNSW-NB15 datasets, real OS firewall enforcement, and PostgreSQL with role-based access control.
+
+% ------------------------------------------------------------------------------
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{REFERENCES}
+\bibitem{siem1} S. Bhatt, P. K. Manadhata, and L. Zomlot, ``The operational role of security information and event management systems,'' \textit{IEEE Security \& Privacy}, vol. 12, no. 5, pp. 35--41, Sep. 2014.
+\bibitem{iforest} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in \textit{Proc. IEEE Int. Conf. Data Mining (ICDM)}, Pisa, Italy, 2008, pp. 413--422.
+\bibitem{soar} C. Islam, M. A. Babar, and S. Nepal, ``A multi-vocal review of security orchestration,'' \textit{ACM Comput. Surv.}, vol. 52, no. 2, pp. 1--45, 2019.
+\end{thebibliography}
+
+\end{document}

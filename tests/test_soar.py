@@ -51,3 +51,24 @@ class TestSOARPlaybookEngine(unittest.TestCase):
             self.assertIsNotNone(restored)
             self.assertEqual(restored["status"], "restored")
             self.assertEqual(engine.store.get_status()["quarantined_assets_count"], 1)
+
+    def test_uses_pipeline_ip_addresses_hostname_and_watchlist_add(self):
+        from backend.threat_intel.watchlist import SuspiciousIPStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = f"{tmp}/soar_pipeline_keys.db"
+            engine = SOARPlaybookEngine(db)
+            watchlist = SuspiciousIPStore(db)
+            res = engine.execute_for_approval(
+                incident_id=21,
+                action_index=0,
+                action_text="Block malicious IP and isolate affected host",
+                incident_data={
+                    "timeline": [{"hostname": "SIMULATED-PC", "username": "student"}],
+                    "report": {"iocs": {"ip_addresses": ["198.51.100.42"]}},
+                },
+                watchlist_store=watchlist,
+            )
+            self.assertEqual([b["ip"] for b in res["blocked_ips"]], ["198.51.100.42"])
+            self.assertIn("198.51.100.42", watchlist.ip_set())
+            self.assertEqual(res["quarantined_assets"][0]["asset_name"], "SIMULATED-PC")

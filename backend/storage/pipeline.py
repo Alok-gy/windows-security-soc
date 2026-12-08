@@ -8,6 +8,7 @@ Risk Scoring -> Threat Intelligence -> LLM Investigation -> Human Approval.
 from __future__ import annotations
 
 import json
+import random
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -143,7 +144,12 @@ class PipelineStore:
         actions = report.get("recommended_actions", [])
         ti_analysis = threat_intel_analysis or report.get("threat_intel_analysis") or {}
         investigation_steps = report.get("investigation_steps") or []
-        full_analysis = report.get("full_analysis") or report
+        raw_full = report.get("full_analysis") or report
+        full_analysis = (
+            {k: v for k, v in raw_full.items() if k != "analysis"}
+            if isinstance(raw_full, dict)
+            else {}
+        )
         with self._connection() as connection:
             connection.execute(
                 """
@@ -322,9 +328,39 @@ class PipelineStore:
                 return None
             approvals = self.get_approvals(incident_id)
             full_analysis = self._load_json(row["full_analysis_json"], {})
+            steps = self._load_json(row["investigation_steps_json"], [])
+            iocs = self._load_json(row["iocs_json"], {})
+            threat_intel = self._load_json(row["threat_intel_json"], [])
+            ti_analysis = self._load_json(row["threat_intel_analysis_json"], {})
             analysis_document = (
                 full_analysis.get("analysis") if isinstance(full_analysis, dict) else None
             )
+            if not isinstance(analysis_document, dict) or not analysis_document:
+                limitations: list[str] = []
+                for step in steps if isinstance(steps, list) else []:
+                    if isinstance(step, dict):
+                        for lim in step.get("limitations") or []:
+                            if lim not in limitations:
+                                limitations.append(lim)
+                analysis_document = {
+                    "schema_version": "1.0",
+                    "source": full_analysis.get("analysis_source") if isinstance(full_analysis, dict) else None,
+                    "summary": {
+                        "simple": full_analysis.get("summary_simple", row["summary"]) if isinstance(full_analysis, dict) else row["summary"],
+                        "detailed": full_analysis.get("summary_detailed", row["summary"]) if isinstance(full_analysis, dict) else row["summary"],
+                    },
+                    "risk_assessment": {
+                        "simple": full_analysis.get("risk_assessment_simple", row["risk_assessment"]) if isinstance(full_analysis, dict) else row["risk_assessment"],
+                        "detailed": full_analysis.get("risk_assessment_detailed", row["risk_assessment"]) if isinstance(full_analysis, dict) else row["risk_assessment"],
+                    },
+                    "recommended_actions": self._load_json(row["recommended_actions_json"], []),
+                    "mitigation_plan": row["mitigation_plan"],
+                    "steps": steps if isinstance(steps, list) else [],
+                    "limitations": limitations,
+                    "iocs": iocs,
+                    "threat_intel": threat_intel,
+                    "threat_intel_analysis": ti_analysis,
+                }
             return {
                 "incident_id": row["incident_id"],
                 "summary": row["summary"],
@@ -347,11 +383,11 @@ class PipelineStore:
                 "analysis_source": full_analysis.get("analysis_source")
                 if isinstance(full_analysis, dict)
                 else None,
-                "threat_intel": self._load_json(row["threat_intel_json"], []),
-                "threat_intel_analysis": self._load_json(row["threat_intel_analysis_json"], {}),
-                "investigation_steps": self._load_json(row["investigation_steps_json"], []),
-                "iocs": self._load_json(row["iocs_json"], {}),
-                "analysis": analysis_document if isinstance(analysis_document, dict) else {},
+                "threat_intel": threat_intel,
+                "threat_intel_analysis": ti_analysis,
+                "investigation_steps": steps,
+                "iocs": iocs,
+                "analysis": analysis_document,
                 "full_analysis": full_analysis,
                 "created_at": row["created_at"],
                 "approvals": approvals,
@@ -367,6 +403,8 @@ class PipelineStore:
             return default
 
 
+
+VALID_ATTACK_SEVERITIES = ("low", "medium", "high", "critical")
 
 # Scenario to incident title mapping
 SCENARIO_TITLES = {
@@ -430,6 +468,9 @@ class PipelineOrchestrator:
         self,
         raw_events: list[dict[str, Any]],
         include_history: bool = True,
+        *,
+        severity_override: str | None = None,
+        randomize_risk_by_severity: bool = False,
     ) -> dict[str, Any]:
         """Normalize, evaluate, correlate, score, enrich, and investigate events."""
         if self.report_store.get_meta("default_rules_seeded") != "1":
@@ -550,10 +591,19 @@ class PipelineOrchestrator:
         processed_incidents: list[dict[str, Any]] = []
 
         for incident in incidents:
+            if severity_override == "random":
+                incident.severity = random.choice(VALID_ATTACK_SEVERITIES)
+            elif isinstance(severity_override, str) and severity_override.strip().lower() in VALID_ATTACK_SEVERITIES:
+                incident.severity = severity_override.strip().lower()
+
             incident_id = self.incident_store.save(incident)
 
             # 5. Risk Scoring
-            scored = self.scoring_engine.score_incident(incident, incident_id=incident_id)
+            scored = self.scoring_engine.score_incident(
+                incident,
+                incident_id=incident_id,
+                randomize_by_severity=randomize_risk_by_severity,
+            )
             self.score_store.save(incident_id, scored)
 
             # 6. Extract IOCs and query Threat Intelligence
@@ -621,6 +671,40 @@ class PipelineOrchestrator:
             "incidents": processed_incidents,
         }
 
+    def reset_demo_data(self) -> dict[str, Any]:
+        """Clear runtime events, incidents, ML scores, SOAR state, and collector cursors while keeping rules & watchlist."""
+        tables_to_clear = (
+            "human_approvals",
+            "investigation_reports",
+            "incident_risk_scores",
+            "incident_events",
+            "incidents",
+            "events",
+            "ml_anomalies",
+            "blocked_ips",
+            "quarantined_assets",
+            "soar_execution_log",
+            "collector_cursors",
+        )
+        with self._connection() as connection:
+            existing = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            for table in tables_to_clear:
+                if table in existing:
+                    connection.execute(f"DELETE FROM {table}")
+        return {
+            "status": "reset",
+            "preserved": {
+                "detection_rules": len(self.detection_store.list()),
+                "baseline_rules": len(self.baseline_store.list()),
+                "watchlist_ips": len(self.suspicious_ip_store.list()),
+            },
+        }
+
     def reinvestigate_incident(self, incident_id: int) -> dict[str, Any] | None:
         """Re-run the five-step analysis using the stored incident evidence."""
         incident = self.incident_store.get(incident_id)
@@ -667,11 +751,23 @@ class PipelineOrchestrator:
         self,
         scenario_name: str = "suspicious_process",
         source_ip: str | None = None,
+        *,
+        randomize_severity: bool = True,
+        severity: str | None = None,
     ) -> dict[str, Any]:
         """Generate safe synthetic events and execute the complete pipeline."""
         clean_ip = source_ip.strip() if isinstance(source_ip, str) and source_ip.strip() else None
         raw_events = generate_scenario(scenario_name, source_ip=clean_ip)
-        result = self.process_raw_events(raw_events, include_history=False)
+        clean_sev = severity.strip().lower() if isinstance(severity, str) and severity.strip() else None
+        if clean_sev is not None and clean_sev not in VALID_ATTACK_SEVERITIES:
+            raise ValueError(f"severity must be one of {', '.join(VALID_ATTACK_SEVERITIES)}")
+        severity_override = clean_sev if clean_sev is not None else ("random" if randomize_severity else None)
+        result = self.process_raw_events(
+            raw_events,
+            include_history=False,
+            severity_override=severity_override,
+            randomize_risk_by_severity=bool(severity_override is not None),
+        )
         result["scenario"] = scenario_name
 
         # Override incident titles with scenario-specific names and persist to SQLite
@@ -687,31 +783,97 @@ class PipelineOrchestrator:
 
         return result
 
-    def run_mixed_simulation(self, count: int = 6) -> dict[str, Any]:
+    def run_mixed_simulation(
+        self,
+        count: int = 6,
+        *,
+        randomize_severity: bool = True,
+        severity: str | None = None,
+    ) -> dict[str, Any]:
         """Generate a mixed batch of flagged and not-flagged IPs from the 150-IP pool."""
         raw_events = generate_mixed_ip_batch(count=count)
-        result = self.process_raw_events(raw_events, include_history=False)
+        clean_sev = severity.strip().lower() if isinstance(severity, str) and severity.strip() else None
+        if clean_sev is not None and clean_sev not in VALID_ATTACK_SEVERITIES:
+            raise ValueError(f"severity must be one of {', '.join(VALID_ATTACK_SEVERITIES)}")
+        severity_override = clean_sev if clean_sev is not None else ("random" if randomize_severity else None)
+        result = self.process_raw_events(
+            raw_events,
+            include_history=False,
+            severity_override=severity_override,
+            randomize_risk_by_severity=bool(severity_override is not None),
+        )
         result["scenario"] = "mixed_ip_batch"
         return result
 
-    def get_dashboard_summary(self) -> dict[str, Any]:
-        """Aggregate stats and incidents for SOC dashboard display."""
+    def get_dashboard_summary(
+        self,
+        incident_limit: int = 20,
+        active_page: int = 1,
+        closed_page: int = 1,
+    ) -> dict[str, Any]:
+        """Aggregate stats and paginated incidents for SOC dashboard display."""
+        limit = max(1, min(int(incident_limit), 200))
+        active_pg = max(1, int(active_page))
+        closed_pg = max(1, int(closed_page))
+
         events = self.event_store.get_recent_events(limit=50)
-        incidents = self.incident_store.list(limit=200)
+        incidents = self.incident_store.list(limit=500)
 
         sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
         status_counts = {"open": 0, "in_review": 0, "closed": 0}
-        active_incidents = []
-        closed_incidents = []
+        active_raw: list[Incident] = []
+        closed_raw: list[Incident] = []
+
+        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        weekly_open = 0
+        weekly_in_review = 0
+        weekly_closed = 0
+        weekly_high = 0
+        weekly_medium = 0
+        weekly_low = 0
+        weekly_total = 0
 
         for inc in incidents:
-            inc_dict = inc.to_dict()
             status = inc.status if inc.status in status_counts else "open"
             status_counts[status] += 1
+            sev = inc.severity.lower()
+            sev_counts[sev] = sev_counts.get(sev, 0) + 1
+
+            if status == "closed":
+                closed_raw.append(inc)
+            else:
+                active_raw.append(inc)
+
+            if inc.created_at >= one_week_ago:
+                weekly_total += 1
+                if status == "open":
+                    weekly_open += 1
+                elif status == "in_review":
+                    weekly_in_review += 1
+                elif status == "closed":
+                    weekly_closed += 1
+                if sev in ("high", "critical"):
+                    weekly_high += 1
+                elif sev == "medium":
+                    weekly_medium += 1
+                elif sev == "low":
+                    weekly_low += 1
+
+        active_total = len(active_raw)
+        closed_total = len(closed_raw)
+        active_pages = max(1, (active_total + limit - 1) // limit)
+        closed_pages = max(1, (closed_total + limit - 1) // limit)
+        active_pg = min(active_pg, active_pages)
+        closed_pg = min(closed_pg, closed_pages)
+
+        active_slice = active_raw[(active_pg - 1) * limit : active_pg * limit]
+        closed_slice = closed_raw[(closed_pg - 1) * limit : closed_pg * limit]
+
+        def _enrich(inc: Incident) -> dict[str, Any]:
+            inc_dict = inc.to_dict()
+            status = inc.status if inc.status in status_counts else "open"
             inc_id = inc.id
-            risk_data = self.score_store.get(inc_id) if inc_id else None
-            report_data = self.report_store.get_report(inc_id) if inc_id else None
-            enriched = {
+            return {
                 "id": inc_id,
                 "title": inc.title,
                 "severity": inc.severity,
@@ -725,64 +887,34 @@ class PipelineOrchestrator:
                 "signals": inc_dict["signals"],
                 "evidence_event_ids": inc.evidence_event_ids,
                 "timeline": inc.timeline,
-                "risk": risk_data,
-                "report": report_data,
+                "risk": self.score_store.get(inc_id) if inc_id else None,
+                "report": self.report_store.get_report(inc_id) if inc_id else None,
             }
-            from backend.mitre.attack_mapper import map_incident_to_mitre
-            enriched["mitre_techniques"] = map_incident_to_mitre(enriched)
-            sev = inc.severity.lower()
-            if sev in sev_counts:
-                sev_counts[sev] += 1
-            else:
-                sev_counts[sev] = 1
-            if status == "closed":
-                closed_incidents.append(enriched)
-            else:
-                active_incidents.append(enriched)
 
-        # Calculate weekly statistics (last 7 days)
-        from datetime import datetime, timedelta, timezone
-        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        
-        weekly_open = 0
-        weekly_in_review = 0
-        weekly_closed = 0
-        weekly_high = 0
-        weekly_medium = 0
-        weekly_low = 0
-        weekly_total = 0
-        
-        for inc in incidents:
-            if inc.created_at >= one_week_ago:
-                weekly_total += 1
-                status = inc.status if inc.status in status_counts else "open"
-                if status == "open":
-                    weekly_open += 1
-                elif status == "in_review":
-                    weekly_in_review += 1
-                elif status == "closed":
-                    weekly_closed += 1
-                
-                sev = inc.severity.lower()
-                if sev in ("high", "critical"):
-                    weekly_high += 1
-                elif sev == "medium":
-                    weekly_medium += 1
-                elif sev == "low":
-                    weekly_low += 1
+        active_incidents = [_enrich(inc) for inc in active_slice]
+        closed_incidents = [_enrich(inc) for inc in closed_slice]
 
         ml_counts = self.ml_store.get_summary_counts()
         ml_recent = self.ml_store.get_recent(limit=25, anomalies_only=False)
 
         return {
-            "total_events": len(events),
-            "total_incidents": len(active_incidents),
-            "closed_incidents_count": len(closed_incidents),
+            "total_events": self.event_store.count_events(),
+            "total_incidents": active_total,
+            "closed_incidents_count": closed_total,
             "severity_counts": sev_counts,
             "status_counts": status_counts,
             "recent_events": events[:20],
             "incidents": active_incidents,
             "closed_incidents": closed_incidents,
+            "pagination": {
+                "limit": limit,
+                "active_page": active_pg,
+                "active_total": active_total,
+                "active_pages": active_pages,
+                "closed_page": closed_pg,
+                "closed_total": closed_total,
+                "closed_pages": closed_pages,
+            },
             "ml_summary": {
                 **self.ml_detector.get_status(),
                 **ml_counts,
@@ -798,7 +930,6 @@ class PipelineOrchestrator:
                 "low": weekly_low,
             },
             "soar_summary": self.soar_engine.store.get_status(),
-            "mitre_summary": __import__("backend.mitre.attack_mapper", fromlist=["build_mitre_matrix"]).build_mitre_matrix(active_incidents + closed_incidents),
         }
 
 def _latest_event_timestamp(events: list[dict[str, Any]]) -> datetime | None:

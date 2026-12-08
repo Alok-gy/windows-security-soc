@@ -94,6 +94,28 @@ class TestWindowsEventCollector(unittest.TestCase):
         self.assertEqual(events[-1]["process_name"], "powershell.exe")
         self.assertTrue(all(event["channel"] == "Synthetic" for event in events))
 
+    def test_check_channel_access_flags_permission_error_as_requires_admin(self):
+        class FakeApi:
+            def OpenEventLog(self, computer, channel):
+                if channel == "Security":
+                    raise PermissionError("Access is denied")
+                return channel
+
+            def CloseEventLog(self, handle):
+                pass
+
+        original = module.win32evtlog
+        module.win32evtlog = FakeApi()
+        try:
+            report = module.WindowsEventCollector().check_channel_access(["System", "Security"])
+        finally:
+            module.win32evtlog = original
+
+        self.assertTrue(report["System"]["accessible"])
+        self.assertFalse(report["System"]["requires_admin"])
+        self.assertFalse(report["Security"]["accessible"])
+        self.assertTrue(report["Security"]["requires_admin"])
+
 
 if __name__ == "__main__":
     unittest.main()

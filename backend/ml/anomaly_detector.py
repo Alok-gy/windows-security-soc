@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import ipaddress
+import json
 import math
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Iterable
 
 import numpy as np
@@ -225,11 +229,11 @@ def _decision_to_score(decision_value: float) -> float:
 
 
 def _score_to_severity(score: float) -> str:
-    if score >= 80.0:
+    if score >= 85.0:
         return "critical"
-    if score >= 65.0:
+    if score >= 78.0:
         return "high"
-    if score >= 50.0:
+    if score >= 73.5:
         return "medium"
     return "low"
 
@@ -251,17 +255,54 @@ class IsolationForestAnomalyDetector:
         self.training_source = "default_normal_baseline"
         self.fit_default()
 
+    def _base_training_matrix(self) -> tuple[np.ndarray, str]:
+        """Return real OTRF Windows log matrix if available, else synthetic baseline."""
+        data_dir = Path(__file__).resolve().parent.parent.parent / "data"
+        json_files = sorted(data_dir.glob("*.json")) if data_dir.exists() else []
+        if json_files:
+            events: list[dict[str, Any]] = []
+            for json_path in json_files:
+                with json_path.open("r", encoding="utf-8") as handle:
+                    for idx, line in enumerate(handle):
+                        line = line.strip()
+                        if not line:
+                            continue
+                        raw = json.loads(line)
+                        image = raw.get("Image") or raw.get("NewProcessName") or raw.get("ProcessName") or ""
+                        target_file = raw.get("TargetFilename") or raw.get("ImageLoaded") or ""
+                        keywords = str(raw.get("Keywords") or "").lower()
+                        events.append(
+                            {
+                                "event_id": f"otrf-{json_path.stem}-{idx}",
+                                "timestamp": raw.get("@timestamp") or raw.get("TimeCreated"),
+                                "action": raw.get("Task") or raw.get("Channel") or f"event_{raw.get('EventID')}",
+                                "status": "failed" if "audit failure" in keywords else "success",
+                                "username": raw.get("SubjectUserName") or raw.get("User") or raw.get("Hostname"),
+                                "source_ip": raw.get("SourceIp") or raw.get("IpAddress"),
+                                "process_name": os.path.basename(image) if image else None,
+                                "file_name": os.path.basename(target_file) if target_file else None,
+                            }
+                        )
+            if events:
+                bursts = _compute_burst_counts(events)
+                matrix = np.array(
+                    [[extract_event_features(ev, b)[name] for name in FEATURE_NAMES] for ev, b in zip(events, bursts)],
+                    dtype=float,
+                )
+                return matrix, f"otrf_real_windows_logs ({len(events)} events)"
+        return _default_normal_training_matrix(), "default_normal_baseline"
+
     def fit_default(self) -> dict[str, Any]:
-        """Train IsolationForest on the baseline normal-activity distribution."""
-        x_train = _default_normal_training_matrix()
+        """Train IsolationForest on real OTRF Windows logs if available, else baseline."""
+        x_train, source = self._base_training_matrix()
         self.model.fit(x_train)
         self.training_samples = int(x_train.shape[0])
         self.trained_at = datetime.now(timezone.utc).isoformat()
-        self.training_source = "default_normal_baseline"
+        self.training_source = source
         return self.get_status()
 
     def fit_from_events(self, events: Iterable[dict[str, Any]], include_default_baseline: bool = True) -> dict[str, Any]:
-        """Retrain IsolationForest using stored events (optionally anchored by normal baseline)."""
+        """Retrain IsolationForest using stored events (optionally anchored by real OTRF/baseline)."""
         event_list = list(events)
         bursts = _compute_burst_counts(event_list) if event_list else []
         extracted = [
@@ -269,8 +310,10 @@ class IsolationForestAnomalyDetector:
             for ev, burst in zip(event_list, bursts)
         ]
         matrices: list[np.ndarray] = []
+        base_source = ""
         if include_default_baseline or len(extracted) < 20:
-            matrices.append(_default_normal_training_matrix())
+            base_matrix, base_source = self._base_training_matrix()
+            matrices.append(base_matrix)
         if extracted:
             matrices.append(np.array(extracted, dtype=float))
         x_train = np.vstack(matrices)
@@ -278,10 +321,15 @@ class IsolationForestAnomalyDetector:
         self.training_samples = int(x_train.shape[0])
         self.trained_at = datetime.now(timezone.utc).isoformat()
         self.training_source = (
-            f"events_plus_baseline ({len(extracted)} stored events)"
-            if include_default_baseline
+            f"{base_source} + {len(extracted)} stored events"
+            if base_source
             else f"stored_events ({len(extracted)} events)"
         )
+        csv_path = Path(__file__).resolve().parent.parent.parent / "real_isolation_forest_training_data.csv"
+        with csv_path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(FEATURE_NAMES)
+            writer.writerows(x_train.tolist())
         return self.get_status()
 
     def score_batch(self, events: Iterable[dict[str, Any]]) -> list[MLAnomalyResult]:
@@ -305,7 +353,17 @@ class IsolationForestAnomalyDetector:
         results: list[MLAnomalyResult] = []
         for event, feat, pred, raw_score in zip(event_list, feature_dicts, predictions, decision_scores):
             score = _decision_to_score(float(raw_score))
-            is_anomaly = bool(int(pred) == -1)
+            has_security_indicator = (
+                feat["is_sensitive_process"] > 0
+                or feat["is_sensitive_action"] > 0
+                or feat["is_external_ip"] > 0
+                or feat["has_sensitive_file"] > 0
+                or feat["batch_burst_count"] >= 3.0
+                or (feat["is_failed"] > 0 and feat["batch_burst_count"] >= 2.0)
+            )
+            is_anomaly = bool(int(pred) == -1 and has_security_indicator)
+            if not is_anomaly and score >= 50.0:
+                score = min(score, 49.0)
             reasons = _explain_features(event, feat) if is_anomaly else ["Consistent with normal endpoint baseline"]
             results.append(
                 MLAnomalyResult(

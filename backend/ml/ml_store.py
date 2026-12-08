@@ -117,14 +117,27 @@ class MLAnomalyStore:
             for row in rows
         ]
 
-    def get_summary_counts(self) -> dict[str, int]:
+    def get_summary_counts(self) -> dict[str, Any]:
         with self._connection() as connection:
             total = connection.execute("SELECT COUNT(*) FROM ml_anomalies").fetchone()[0]
             anomalies = connection.execute(
                 "SELECT COUNT(*) FROM ml_anomalies WHERE is_anomaly = 1"
             ).fetchone()[0]
+            bucket_row = connection.execute(
+                """
+                SELECT
+                    COALESCE(SUM(CASE WHEN anomaly_score < 20 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN anomaly_score >= 20 AND anomaly_score < 40 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN anomaly_score >= 40 AND anomaly_score < 60 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN anomaly_score >= 60 AND anomaly_score < 80 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN anomaly_score >= 80 THEN 1 ELSE 0 END), 0)
+                FROM ml_anomalies
+                """
+            ).fetchone()
+        buckets = [int(x) for x in bucket_row] if bucket_row else [0, 0, 0, 0, 0]
         return {
             "total_evaluated": int(total),
             "anomalies_detected": int(anomalies),
             "normal_events": int(total - anomalies),
+            "score_buckets": buckets,
         }

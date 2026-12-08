@@ -280,7 +280,7 @@ class SOARPlaybookEngine:
         iocs = report.get("iocs") or {}
 
         candidate_ips: list[str] = []
-        for ip in iocs.get("ips") or []:
+        for ip in [*(iocs.get("ip_addresses") or []), *(iocs.get("ips") or [])]:
             if ip and _is_valid_ip(str(ip)) and str(ip) not in candidate_ips:
                 candidate_ips.append(str(ip))
         for entry in timeline:
@@ -309,7 +309,10 @@ class SOARPlaybookEngine:
                 blocked.append(rec)
                 if watchlist_store is not None:
                     try:
-                        watchlist_store.add_ip(ip, f"SOAR Blocked (Incident #{incident_id})", source="soar")
+                        if hasattr(watchlist_store, "add"):
+                            watchlist_store.add(ip, label=f"SOAR Blocked (Incident #{incident_id})", source="soar")
+                        elif hasattr(watchlist_store, "add_ip"):
+                            watchlist_store.add_ip(ip, f"SOAR Blocked (Incident #{incident_id})", source="soar")
                     except Exception:
                         pass
                 executed.append(
@@ -347,8 +350,9 @@ class SOARPlaybookEngine:
         if any(kw in text_lower for kw in ("isolate", "quarantine", "host", "endpoint", "contain", "ransomware")):
             host = "workstation-local"
             for entry in timeline:
-                if entry.get("host") or entry.get("computer_name"):
-                    host = str(entry.get("host") or entry.get("computer_name"))
+                host_val = entry.get("hostname") or entry.get("host") or entry.get("computer_name")
+                if host_val:
+                    host = str(host_val)
                     break
             rec = self.store.quarantine_asset(
                 asset_type="host",

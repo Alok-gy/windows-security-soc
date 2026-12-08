@@ -68,8 +68,9 @@ class TestMLAnomalyDetector(unittest.TestCase):
             }
             for i in range(25)
         ]
+        initial_samples = detector.training_samples
         status = detector.fit_from_events(custom_events)
-        self.assertEqual(status["training_samples"], 2025)
+        self.assertEqual(status["training_samples"], initial_samples + 25)
         self.assertIn("25 stored events", status["training_source"])
 
         results = detector.score_batch(custom_events[:3])
@@ -81,6 +82,7 @@ class TestMLAnomalyDetector(unittest.TestCase):
             self.assertEqual(len(recent), 3)
             counts = store.get_summary_counts()
             self.assertEqual(counts["total_evaluated"], 3)
+            self.assertEqual(sum(counts["score_buckets"]), 3)
 
     def test_extract_features_detects_sensitive_file_and_action(self):
         features = extract_event_features(
@@ -129,6 +131,27 @@ class TestMLAnomalyDetector(unittest.TestCase):
             overview = orch.get_dashboard_summary()
             self.assertGreaterEqual(overview["ml_summary"]["anomalies_detected"], 1)
             self.assertEqual(overview["ml_summary"]["algorithm"], "IsolationForest (scikit-learn)")
+
+    def test_benign_off_hours_and_single_windows_update_failure_are_not_anomalies(self):
+        detector = IsolationForestAnomalyDetector()
+        benign_off_hours = {
+            "event_id": "win-off-1",
+            "timestamp": "2026-12-06T02:00:00+00:00",
+            "action": "SecurityCenter (#15)",
+            "status": "info",
+        }
+        single_win_update_fail = {
+            "event_id": "win-upd-1",
+            "timestamp": "2026-12-06T12:42:57+00:00",
+            "action": "Microsoft-Windows-WindowsUpdateClient (#20)",
+            "status": "failed",
+        }
+        results = detector.score_batch([benign_off_hours, single_win_update_fail])
+        self.assertEqual(len(results), 2)
+        self.assertFalse(results[0].is_anomaly)
+        self.assertFalse(results[1].is_anomaly)
+        self.assertLess(results[0].anomaly_score, 50.0)
+        self.assertLess(results[1].anomaly_score, 50.0)
 
 
 if __name__ == "__main__":

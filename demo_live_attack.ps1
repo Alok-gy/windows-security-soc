@@ -26,17 +26,17 @@ powershell -NoProfile -Command "Write-Host '      -> PowerShell process executed
 # Step 2: Simulated suspicious PowerShell / script activity in Application log
 Write-Host "[2/4] Writing Warning Event (ID 901) to Windows Application Log..." -ForegroundColor Green
 Write-Host "      -> Description: Suspicious encoded PowerShell script activity" -ForegroundColor DarkGray
-eventcreate /T WARNING /ID 901 /L APPLICATION /D "SOC Demo: Simulated suspicious PowerShell script activity detected on workstation (user=demo_user)" | Out-Null
+eventcreate /T WARNING /ID 901 /L APPLICATION /D "SOC Demo: Simulated suspicious PowerShell script activity detected on workstation (user=demo_user ip=185.220.101.40)" | Out-Null
 
 # Step 3: Simulated brute-force / malicious IP activity in Application log
 Write-Host "[3/4] Writing Error Event (ID 902) to Windows Application Log..." -ForegroundColor Green
 Write-Host "      -> Description: Multiple failed login attempts from 185.220.101.40" -ForegroundColor DarkGray
-eventcreate /T ERROR /ID 902 /L APPLICATION /D "SOC Demo: Simulated multiple failed login attempts from malicious IP 185.220.101.40" | Out-Null
+eventcreate /T ERROR /ID 902 /L APPLICATION /D "SOC Demo: Simulated multiple failed login attempts from malicious IP 185.220.101.40 (user=demo_user)" | Out-Null
 
 # Step 4: Simulated sensitive file access / exfiltration attempt
 Write-Host "[4/4] Writing Warning Event (ID 903) to Windows Application Log..." -ForegroundColor Green
 Write-Host "      -> Description: Unusual access to sensitive credentials file" -ForegroundColor DarkGray
-eventcreate /T WARNING /ID 903 /L APPLICATION /D "SOC Demo: Simulated unusual access to C:\Users\Public\secrets_backup.kdbx" | Out-Null
+eventcreate /T WARNING /ID 903 /L APPLICATION /D "SOC Demo: Simulated unusual access to C:\Users\Public\secrets_backup.kdbx (user=demo_user ip=185.220.101.40)" | Out-Null
 
 Write-Host ""
 Write-Host "------------------------------------------------------------" -ForegroundColor Cyan

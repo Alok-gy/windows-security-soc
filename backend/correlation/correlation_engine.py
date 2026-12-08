@@ -43,34 +43,44 @@ class CorrelationEngine:
 
         for signal in signals_list:
             signal_time = _parse_iso(signal.evaluated_at) or (now or datetime.now(timezone.utc))
-            candidate = self._find_incident_for_signal(incidents, signal, signal_time)
-            if candidate is None:
+            matches = self._find_incidents_for_signal(incidents, signal, signal_time)
+            if not matches:
                 incident = self._new_incident(signal, event_by_id, created_at=now)
                 incidents.append(incident)
             else:
-                candidate.signals.append(signal)
-                candidate.evidence_event_ids = _unique(candidate.evidence_event_ids + signal.matched_event_ids)
-                candidate.updated_at = (now or datetime.now(timezone.utc)).isoformat()
-                candidate.timeline = _build_timeline(candidate.evidence_event_ids, event_by_id)
-                candidate.severity = _max_severity(candidate.severity, signal.severity)
+                primary = matches[0]
+                primary.signals.append(signal)
+                merged_evidence = list(primary.evidence_event_ids) + list(signal.matched_event_ids)
+                for other in matches[1:]:
+                    primary.signals.extend(other.signals)
+                    merged_evidence.extend(other.evidence_event_ids)
+                    primary.severity = _max_severity(primary.severity, other.severity)
+                    incidents.remove(other)
+                primary.evidence_event_ids = _unique(merged_evidence)
+                primary.updated_at = (now or datetime.now(timezone.utc)).isoformat()
+                primary.timeline = _build_timeline(primary.evidence_event_ids, event_by_id)
+                primary.severity = _max_severity(primary.severity, signal.severity)
 
         return incidents
 
-    def _find_incident_for_signal(
+    def _find_incidents_for_signal(
         self,
         incidents: list[Incident],
         signal: CorrelationSignal,
         signal_time: datetime,
-    ) -> Incident | None:
+    ) -> list[Incident]:
+        matched: list[Incident] = []
+        signal_events = set(signal.matched_event_ids)
+        if not signal_events:
+            return matched
         for incident in incidents:
             incident_time = _parse_iso(incident.updated_at) or _parse_iso(incident.created_at) or signal_time
             within_window = abs((signal_time - incident_time).total_seconds()) <= self.config.correlation_window_minutes * 60
             if not within_window:
                 continue
-            overlap = set(incident.evidence_event_ids).intersection(signal.matched_event_ids)
-            if overlap:
-                return incident
-        return None
+            if set(incident.evidence_event_ids).intersection(signal_events):
+                matched.append(incident)
+        return matched
 
     def _new_incident(
         self,

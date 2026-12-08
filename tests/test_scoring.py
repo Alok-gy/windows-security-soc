@@ -76,6 +76,57 @@ class TestScoreStore(unittest.TestCase):
             self.assertEqual(row["incident_id"], 1)
             self.assertIn("risk_level", row)
 
+    def test_caps_score_at_100_and_assigns_critical_level(self):
+        now = datetime.now(timezone.utc).isoformat()
+        signals = [
+            CorrelationSignal("detection", "critical", f"Det {i}", now, ["e1"], {})
+            for i in range(5)
+        ] + [
+            CorrelationSignal("baseline", "high", "Base 1", now, ["e1"], {}),
+            CorrelationSignal("ml_anomaly", "high", "ML 1", now, ["e1"], {}),
+        ]
+        inc = Incident(
+            title="Malicious IP Attack",
+            severity="critical",
+            created_at=now,
+            updated_at=now,
+            signals=signals,
+            evidence_event_ids=[f"e{i}" for i in range(8)],
+            timeline=[],
+        )
+        scored = RiskScoringEngine().score_incident(inc)
+        self.assertEqual(scored.risk.score, 100.0)
+        self.assertEqual(scored.risk.level, "critical")
+
+    def test_randomize_by_severity_stays_within_matching_band(self):
+        from backend.scoring.scoring_engine import SEVERITY_RISK_BANDS
+
+        now = datetime.now(timezone.utc).isoformat()
+        engine = RiskScoringEngine()
+        signals = [
+            CorrelationSignal("detection", "medium", "Rule A", now, ["e1", "e2"], {}),
+            CorrelationSignal("baseline", "medium", "Base A", now, ["e1"], {}),
+            CorrelationSignal("ml_anomaly", "low", "ML A", now, ["e1"], {}),
+        ]
+        for sev, (low_b, high_b) in SEVERITY_RISK_BANDS.items():
+            inc = Incident(
+                title="Test Attack",
+                severity=sev,
+                created_at=now,
+                updated_at=now,
+                signals=signals,
+                evidence_event_ids=["e1", "e2", "e3", "e4", "e5"],
+                timeline=[],
+            )
+            scores = set()
+            for _ in range(15):
+                scored = engine.score_incident(inc, randomize_by_severity=True)
+                self.assertEqual(scored.risk.level, sev)
+                self.assertGreaterEqual(scored.risk.score, low_b)
+                self.assertLessEqual(scored.risk.score, high_b)
+                scores.add(scored.risk.score)
+            self.assertGreater(len(scores), 1, f"Expected randomized scores for severity {sev}")
+
 
 if __name__ == "__main__":
     unittest.main()

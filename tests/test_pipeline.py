@@ -72,6 +72,115 @@ class TestPipelineOrchestrator(unittest.TestCase):
             orchestrator.run_simulation("failed_logins")
             self.assertEqual(orchestrator.detection_store.list(), [])
 
+    def test_seeded_scenarios_create_single_incident(self):
+        from backend.storage.demo_rules import seed_default_rules
+        from backend.threat_intel import ThreatIntelDispatcher
+        from backend.threat_intel.mock import MockProvider
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = f"{temp_dir}\\test_single_incident.db"
+            orchestrator = PipelineOrchestrator(
+                db_path=db_path,
+                threat_intel_dispatcher=ThreatIntelDispatcher(providers=[MockProvider()]),
+            )
+            seed_default_rules(orchestrator)
+            orchestrator.report_store.set_meta("default_rules_seeded", "1")
+
+            for scenario, source_ip in [
+                ("malicious_ip", "185.220.101.34"),
+                ("suspicious_process", "216.58.206.14"),
+                ("ransomware", "1.1.1.1"),
+            ]:
+                res = orchestrator.run_simulation(scenario, source_ip=source_ip)
+                self.assertEqual(res["incidents_count"], 1, f"{scenario} produced {res['incidents_count']} incidents")
+
+    def test_seeded_scenarios_preserve_low_medium_high_critical_severities(self):
+        from backend.storage.demo_rules import seed_default_rules
+        from backend.threat_intel import ThreatIntelDispatcher
+        from backend.threat_intel.mock import MockProvider
+
+        expected = {
+            "failed_logins": "low",
+            "network_scan": "low",
+            "suspicious_process": "medium",
+            "file_access": "medium",
+            "login_then_success": "high",
+            "privilege_escalation": "high",
+            "malicious_ip": "critical",
+            "data_exfiltration": "critical",
+            "ransomware": "critical",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            for scenario, expected_sev in expected.items():
+                orchestrator = PipelineOrchestrator(
+                    db_path=f"{temp_dir}\\{scenario}.db",
+                    threat_intel_dispatcher=ThreatIntelDispatcher(providers=[MockProvider()]),
+                )
+                seed_default_rules(orchestrator)
+                orchestrator.report_store.set_meta("default_rules_seeded", "1")
+                res = orchestrator.run_simulation(scenario, randomize_severity=False)
+                self.assertEqual(res["incidents_count"], 1, f"{scenario} count")
+                self.assertEqual(res["incidents"][0]["severity"], expected_sev, f"{scenario} severity")
+
+    def test_all_attacks_randomize_severity_and_risk_by_severity(self):
+        from backend.scoring.scoring_engine import SEVERITY_RISK_BANDS
+        from backend.storage.demo_rules import seed_default_rules
+        from backend.threat_intel import ThreatIntelDispatcher
+        from backend.threat_intel.mock import MockProvider
+
+        scenarios = (
+            "failed_logins",
+            "network_scan",
+            "suspicious_process",
+            "file_access",
+            "login_then_success",
+            "privilege_escalation",
+            "malicious_ip",
+            "data_exfiltration",
+            "ransomware",
+        )
+        seen_severities = set()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            orchestrator = PipelineOrchestrator(
+                db_path=f"{temp_dir}\\random_attacks.db",
+                threat_intel_dispatcher=ThreatIntelDispatcher(providers=[MockProvider()]),
+            )
+            seed_default_rules(orchestrator)
+            orchestrator.report_store.set_meta("default_rules_seeded", "1")
+
+            for _ in range(2):
+                for scenario in scenarios:
+                    res = orchestrator.run_simulation(scenario)
+                    self.assertGreaterEqual(res["incidents_count"], 1)
+                    for inc in res["incidents"]:
+                        sev = inc["severity"]
+                        self.assertIn(sev, SEVERITY_RISK_BANDS)
+                        seen_severities.add(sev)
+                        low_b, high_b = SEVERITY_RISK_BANDS[sev]
+                        self.assertEqual(inc["risk"]["level"], sev)
+                        self.assertGreaterEqual(inc["risk"]["score"], low_b)
+                        self.assertLessEqual(inc["risk"]["score"], high_b)
+
+            mixed = orchestrator.run_mixed_simulation(count=6)
+            self.assertGreaterEqual(mixed["incidents_count"], 1)
+            for inc in mixed["incidents"]:
+                sev = inc["severity"]
+                self.assertIn(sev, SEVERITY_RISK_BANDS)
+                low_b, high_b = SEVERITY_RISK_BANDS[sev]
+                self.assertEqual(inc["risk"]["level"], sev)
+                self.assertGreaterEqual(inc["risk"]["score"], low_b)
+                self.assertLessEqual(inc["risk"]["score"], high_b)
+
+            summary = orchestrator.get_dashboard_summary(incident_limit=30)
+            for item in summary["incidents"]:
+                sev = item["severity"]
+                low_b, high_b = SEVERITY_RISK_BANDS[sev]
+                self.assertEqual(item["risk"]["risk_level"], sev)
+                self.assertGreaterEqual(item["risk"]["risk_score"], low_b)
+                self.assertLessEqual(item["risk"]["risk_score"], high_b)
+
+        self.assertGreaterEqual(len(seen_severities), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

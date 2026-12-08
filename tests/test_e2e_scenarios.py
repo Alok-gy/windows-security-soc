@@ -90,7 +90,7 @@ class TestEndToEndScenarios(unittest.TestCase):
 
     def test_e2e_scenario_2_login_then_success(self):
         """Scenario 2: Failed logins followed by successful login -> Account Compromise."""
-        result = self.orchestrator.run_simulation("login_then_success")
+        result = self.orchestrator.run_simulation("login_then_success", randomize_severity=False)
 
         self.assertEqual(result["processed_events_count"], 6)
         self.assertGreaterEqual(result["incidents_count"], 1)

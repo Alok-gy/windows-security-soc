@@ -1,5 +1,3 @@
-"""Data model and validation for configurable behavioral baselines."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,7 +19,6 @@ class BaselineValidationError(ValueError):
 
 @dataclass
 class BaselineRule:
-    """A threshold-based behavioral baseline."""
 
     name: str
     baseline_type: str = "event_count"

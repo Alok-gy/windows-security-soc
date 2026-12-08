@@ -107,6 +107,43 @@ class TestBaselineEngine(unittest.TestCase):
         )
         self.assertIsNone(BaselineEngine().evaluate(rule, events, now=event_time))
 
+    def test_login_hours_without_out_of_hours_events_does_not_fire_with_normal_min(self):
+        event_time = datetime(2026, 9, 28, 10, 0, tzinfo=timezone.utc)
+        rule = BaselineRule(
+            name="Standard Working Hours Logins",
+            baseline_type="login_hours",
+            event_type="Authentication",
+            normal_min=8,
+            normal_max=19,
+            window_minutes=60,
+            start_time="08:00",
+            end_time="19:00",
+        )
+        self.assertIsNone(BaselineEngine().evaluate(rule, [], now=event_time))
+
+    def test_event_count_baseline_ignores_routine_info_windows_logs(self):
+        now = datetime(2026, 12, 6, 12, 30, tzinfo=timezone.utc)
+        info_logs = [
+            {
+                "event_id": f"ALOK:System:{i}",
+                "timestamp": now.isoformat(),
+                "event_type": "System",
+                "action": "Microsoft-Windows-TPM-WMI (#1041)",
+                "status": "info",
+            }
+            for i in range(25)
+        ]
+        rule = BaselineRule(
+            name="Normal Event Burst Volume",
+            baseline_type="event_count",
+            event_type="Any",
+            normal_min=0,
+            normal_max=5,
+            alert_threshold=8,
+            window_minutes=20,
+        )
+        self.assertIsNone(BaselineEngine().evaluate(rule, info_logs, now=now))
+
     def test_disabled_baseline_is_not_evaluated(self):
         rule = BaselineRule(name="Disabled", baseline_type="event_count", alert_threshold=0, enabled=False)
         self.assertIsNone(BaselineEngine().evaluate(rule, [{"event_id": "1"}]))

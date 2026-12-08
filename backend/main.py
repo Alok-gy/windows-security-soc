@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import json
 import os
+import secrets
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 try:
-    from fastapi import FastAPI, HTTPException, Query
+    from fastapi import FastAPI, HTTPException, Query, Request
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import HTMLResponse, JSONResponse
     from fastapi.staticfiles import StaticFiles
 except ImportError:  # pragma: no cover
     FastAPI = None
     HTTPException = None
+    Query = None
+    Request = None
     CORSMiddleware = None
     HTMLResponse = None
     JSONResponse = None
@@ -31,6 +37,7 @@ from backend.collector.simulator import generate_scenario
 from backend.collector.windows_event_collector import CollectorConfig, WindowsEventCollector
 from backend.detection.api import create_detection_router
 from backend.detection.rule_store import DetectionRuleStore
+from backend.storage.demo_rules import seed_default_rules
 from backend.storage.pipeline import PipelineOrchestrator
 from backend.correlation.models import VALID_CLASSIFICATIONS, VALID_STATUSES
 from backend.threat_intel import AVAILABLE_PROVIDERS, SuspiciousIPStore
@@ -39,12 +46,39 @@ from backend.utils.config import apply_env
 from backend.utils.ioc_extractor import is_public_routable_ip
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 
-def create_app(db_path: str = "events.db"):
-    """Create and configure the central FastAPI application."""
+def _load_runtime_env() -> None:
+    for candidate in (APP_DIR / ".env", PROJECT_ROOT / ".env"):
+        if candidate.exists():
+            apply_env(candidate)
+            break
+
+
+ALLOWED_COLLECTOR_CHANNELS = ("Security", "System", "Application")
+
+
+def _sign_session_token(username: str, secret: str) -> str:
+    sig = hmac.new(secret.encode("utf-8"), username.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{username}:{sig}"
+
+
+def _verify_session_token(token: str | None, expected_user: str, secret: str) -> str | None:
+    if not token or ":" not in token:
+        return None
+    user, _, sig = token.partition(":")
+    if not hmac.compare_digest(user, expected_user):
+        return None
+    expected_sig = hmac.new(secret.encode("utf-8"), user.encode("utf-8"), hashlib.sha256).hexdigest()
+    if hmac.compare_digest(sig, expected_sig):
+        return user
+    return None
+
+
+def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     if FastAPI is None:
         raise RuntimeError("FastAPI is required to run the SOC Dashboard server")
 
@@ -63,14 +97,83 @@ def create_app(db_path: str = "events.db"):
     )
 
     orchestrator = PipelineOrchestrator(db_path=db_path)
+    if orchestrator.report_store.get_meta("default_rules_seeded") != "1":
+        seed_default_rules(orchestrator)
+        orchestrator.report_store.set_meta("default_rules_seeded", "1")
     detection_store = DetectionRuleStore(db_path=db_path)
     baseline_store = BaselineRuleStore(db_path=db_path)
 
-    # Sub-routers for Rule & Baseline Management
+    if require_auth is not None:
+        auth_enabled = bool(require_auth)
+    else:
+        env_flag = os.environ.get("SOC_AUTH_ENABLED")
+        if env_flag is not None:
+            auth_enabled = env_flag.strip().lower() not in {"0", "false", "no", "off"}
+        else:
+            auth_enabled = False
+
+    auth_username = os.environ.get("SOC_ANALYST_USERNAME", "analyst").strip() or "analyst"
+    auth_password = os.environ.get("SOC_ANALYST_PASSWORD", "socadmin123")
+    auth_secret = os.environ.get("SOC_SESSION_SECRET", "").strip()
+    if not auth_secret:
+        auth_secret = orchestrator.report_store.get_meta("auth_secret") or ""
+        if not auth_secret:
+            auth_secret = secrets.token_hex(32)
+            orchestrator.report_store.set_meta("auth_secret", auth_secret)
+
+    def _current_user(request: Request) -> str | None:
+        cookie_token = request.cookies.get("soc_session")
+        user = _verify_session_token(cookie_token, auth_username, auth_secret)
+        if user:
+            return user
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            return _verify_session_token(auth_header[7:].strip(), auth_username, auth_secret)
+        return None
+
+    @application.middleware("http")
+    async def auth_middleware(request: Request, call_next):
+        if auth_enabled and request.url.path.startswith("/api/"):
+            open_paths = {"/api/auth/status", "/api/auth/login", "/api/auth/logout"}
+            if request.url.path not in open_paths and _current_user(request) is None:
+                return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+        return await call_next(request)
+
+    @application.get("/api/auth/status")
+    def auth_status(request: Request) -> dict[str, Any]:
+        user = _current_user(request) if auth_enabled else auth_username
+        return {
+            "auth_enabled": auth_enabled,
+            "authenticated": bool(user) if auth_enabled else True,
+            "username": user,
+        }
+
+    @application.post("/api/auth/login")
+    def auth_login(payload: dict[str, Any]) -> JSONResponse:
+        username = str(payload.get("username") or "").strip()
+        password = str(payload.get("password") or "")
+        if not (hmac.compare_digest(username, auth_username) and hmac.compare_digest(password, auth_password)):
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        token = _sign_session_token(auth_username, auth_secret)
+        response = JSONResponse({"authenticated": True, "username": auth_username, "token": token})
+        response.set_cookie(
+            key="soc_session",
+            value=token,
+            httponly=True,
+            samesite="lax",
+            max_age=86400 * 7,
+        )
+        return response
+
+    @application.post("/api/auth/logout")
+    def auth_logout() -> JSONResponse:
+        response = JSONResponse({"authenticated": False, "username": None})
+        response.delete_cookie("soc_session")
+        return response
+
     application.include_router(create_detection_router(detection_store))
     application.include_router(create_baseline_router(baseline_store))
 
-    # --- HTML UI Routes ---
 
     @application.get("/", response_class=HTMLResponse)
     def index_page() -> str:
@@ -80,21 +183,28 @@ def create_app(db_path: str = "events.db"):
         return HTMLResponse(index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
     @application.get("/detection-rules", response_class=HTMLResponse)
-    def detection_rules_page() -> str:
+    def detection_rules_page():
         page = FRONTEND_DIR / "detection_rules.html"
-        return page.read_text(encoding="utf-8")
+        return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
     @application.get("/baselines", response_class=HTMLResponse)
-    def baselines_page() -> str:
+    def baselines_page():
         page = FRONTEND_DIR / "baselines.html"
-        return page.read_text(encoding="utf-8")
+        return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
-    # --- API Endpoints ---
 
     @application.get("/api/overview")
-    def get_overview() -> dict[str, Any]:
-        """Return SOC summary stats, active incidents, and recent events."""
-        return orchestrator.get_dashboard_summary()
+    def get_overview(
+        limit: int = Query(20, ge=1, le=200),
+        active_page: int = Query(1, ge=1),
+        closed_page: int = Query(1, ge=1),
+    ) -> dict[str, Any]:
+        """Return SOC summary stats, paginated incidents, and recent events."""
+        return orchestrator.get_dashboard_summary(
+            incident_limit=limit,
+            active_page=active_page,
+            closed_page=closed_page,
+        )
 
     @application.get("/api/events")
     def get_events(limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
@@ -125,7 +235,7 @@ def create_app(db_path: str = "events.db"):
             collector = WindowsEventCollector(config)
             cursors = CollectorCursorStore(orchestrator.db_path)
             raw_events, updated_cursors = collector.collect_since(cursors.load())
-            pipeline_result = orchestrator.process_raw_events(raw_events) if raw_events else {
+            pipeline_result = orchestrator.process_raw_events(raw_events, include_history=False) if raw_events else {
                 "processed_events_count": 0,
                 "alerts_count": 0,
                 "deviations_count": 0,
@@ -142,22 +252,39 @@ def create_app(db_path: str = "events.db"):
     def run_simulation(
         scenario: str = Query(default="suspicious_process"),
         source_ip: str | None = Query(default=None),
+        randomize_severity: bool = Query(default=True),
+        severity: str | None = Query(default=None),
     ) -> dict[str, Any]:
         """Generate safe synthetic events and execute the end-to-end detection, scoring & AI analysis pipeline."""
         try:
             scenario = scenario.strip().lower()
             clean_ip = SuspiciousIPStore.validate_ip(source_ip) if source_ip and source_ip.strip() else None
-            return orchestrator.run_simulation(scenario_name=scenario, source_ip=clean_ip)
+            return orchestrator.run_simulation(
+                scenario_name=scenario,
+                source_ip=clean_ip,
+                randomize_severity=randomize_severity,
+                severity=severity,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Simulation failed: {exc}") from exc
 
     @application.post("/api/pipeline/simulate-mixed")
-    def run_mixed_simulation(count: int = Query(default=6, ge=2, le=20)) -> dict[str, Any]:
+    def run_mixed_simulation(
+        count: int = Query(default=6, ge=2, le=20),
+        randomize_severity: bool = Query(default=True),
+        severity: str | None = Query(default=None),
+    ) -> dict[str, Any]:
         """Run a mixed simulation batch sampling both flagged and not-flagged IPs from the 150-IP pool."""
         try:
-            return orchestrator.run_mixed_simulation(count=count)
+            return orchestrator.run_mixed_simulation(
+                count=count,
+                randomize_severity=randomize_severity,
+                severity=severity,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Mixed simulation failed: {exc}") from exc
 
@@ -229,7 +356,6 @@ def create_app(db_path: str = "events.db"):
 
     @application.post("/api/soar/block-ip")
     def soar_block_ip(payload: dict[str, Any]) -> dict[str, Any]:
-        """Manually block an IP address on the active blocklist."""
         ip = str(payload.get("ip") or "").strip()
         reason = str(payload.get("reason") or "Manual analyst block").strip()
         try:
@@ -269,7 +395,6 @@ def create_app(db_path: str = "events.db"):
         incident_id: int,
         format: str = Query(default="html", pattern="^(html|json)$"),
     ):
-        """Export a forensic incident report in HTML or JSON format."""
         inc = orchestrator.incident_store.get(incident_id)
         if inc is None:
             raise HTTPException(status_code=404, detail="Incident not found")
@@ -345,57 +470,113 @@ def create_app(db_path: str = "events.db"):
             headers={"Content-Disposition": f'attachment; filename="incident-{incident_id}-report.html"'},
         )
 
+    def _sanitize_channels(channels: list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
+        selected = [ch for ch in (channels or []) if ch in ALLOWED_COLLECTOR_CHANNELS]
+        if not selected:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Select at least one valid channel ({', '.join(ALLOWED_COLLECTOR_CHANNELS)})",
+            )
+        return tuple(dict.fromkeys(selected))
+
     collector_state: dict[str, Any] = {
         "running": False,
         "interval_seconds": 10,
+        "channels": ["System", "Application"],
+        "channel_access": {},
+        "admin_warning": None,
         "cycles": 0,
         "last_run_at": None,
         "last_events_count": 0,
         "last_error": None,
     }
-    collector_stop = threading.Event()
-    collector_thread: dict[str, threading.Thread | None] = {"thread": None}
+    collector_lock = threading.Lock()
+    collector_thread: dict[str, Any] = {"thread": None, "stop": None}
 
-    def _collector_loop() -> None:
-        while not collector_stop.is_set():
+    def _collector_loop(stop_event: threading.Event, channels: tuple[str, ...]) -> None:
+        while not stop_event.is_set():
             try:
                 cursor_store = CollectorCursorStore(db_path)
                 cursors = cursor_store.load()
-                collector = WindowsEventCollector(CollectorConfig(channels=["System", "Application"]))
+                records_limit = 25 if cursors else 10
+                collector = WindowsEventCollector(
+                    CollectorConfig(channels=channels, records_per_channel=records_limit)
+                )
                 raw_events, new_cursors = collector.collect_since(last_record_numbers=cursors)
+                if stop_event.is_set():
+                    break
                 if new_cursors:
                     cursor_store.save(new_cursors)
                 if raw_events:
-                    orchestrator.process_raw_events(raw_events)
+                    orchestrator.process_raw_events(raw_events, include_history=False)
+                if stop_event.is_set():
+                    break
                 collector_state["cycles"] += 1
                 collector_state["last_events_count"] = len(raw_events)
                 collector_state["last_run_at"] = datetime.now(timezone.utc).isoformat()
                 collector_state["last_error"] = None
             except Exception as exc:
                 collector_state["last_error"] = str(exc)
-            collector_stop.wait(collector_state["interval_seconds"])
-        collector_state["running"] = False
+            stop_event.wait(collector_state["interval_seconds"])
+        with collector_lock:
+            if collector_thread.get("stop") is stop_event:
+                collector_state["running"] = False
 
     @application.get("/api/collector/status")
     def get_collector_status() -> dict[str, Any]:
         return dict(collector_state)
 
     @application.post("/api/collector/start")
-    def start_live_collector(interval_seconds: int = Query(default=10, ge=3, le=300)) -> dict[str, Any]:
-        if not collector_state["running"]:
-            collector_state["interval_seconds"] = interval_seconds
-            collector_stop.clear()
-            collector_state["running"] = True
-            t = threading.Thread(target=_collector_loop, daemon=True)
-            collector_thread["thread"] = t
-            t.start()
-        return dict(collector_state)
+    def start_live_collector(
+        interval_seconds: int = Query(default=10, ge=3, le=300),
+        channels: list[str] = Query(default=["System", "Application"]),
+    ) -> dict[str, Any]:
+        valid_channels = _sanitize_channels(channels)
+        access = WindowsEventCollector(CollectorConfig(channels=valid_channels)).check_channel_access(valid_channels)
+        admin_blocked = [ch for ch, info in access.items() if info.get("requires_admin")]
+        admin_warning = (
+            f"{', '.join(admin_blocked)} channel requires running the server as Administrator."
+            if admin_blocked
+            else None
+        )
+        with collector_lock:
+            collector_state["channels"] = list(valid_channels)
+            collector_state["channel_access"] = access
+            collector_state["admin_warning"] = admin_warning
+            if not collector_state["running"]:
+                collector_state["interval_seconds"] = interval_seconds
+                stop_event = threading.Event()
+                collector_thread["stop"] = stop_event
+                collector_state["running"] = True
+                collector_state["last_error"] = admin_warning
+                t = threading.Thread(target=_collector_loop, args=(stop_event, valid_channels), daemon=True)
+                collector_thread["thread"] = t
+                t.start()
+            return dict(collector_state)
 
     @application.post("/api/collector/stop")
     def stop_live_collector() -> dict[str, Any]:
-        collector_stop.set()
-        collector_state["running"] = False
-        return dict(collector_state)
+        with collector_lock:
+            stop_event = collector_thread.get("stop")
+            thread = collector_thread.get("thread")
+            if isinstance(stop_event, threading.Event):
+                stop_event.set()
+            collector_thread["stop"] = None
+            collector_thread["thread"] = None
+            collector_state["running"] = False
+            result = dict(collector_state)
+        if isinstance(thread, threading.Thread) and thread.is_alive():
+            thread.join(timeout=2.0)
+        return result
+
+    @application.post("/api/demo/reset")
+    def reset_demo_data() -> dict[str, Any]:
+        stop_live_collector()
+        collector_state["cycles"] = 0
+        collector_state["last_run_at"] = None
+        collector_state["last_events_count"] = 0
+        collector_state["last_error"] = None
+        return orchestrator.reset_demo_data()
 
 
     @application.post("/api/incidents/{incident_id}/status")
@@ -415,7 +596,6 @@ def create_app(db_path: str = "events.db"):
 
     @application.post("/api/incidents/{incident_id}/comment")
     def update_incident_comment(incident_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-        """Save an analyst comment on an alarm."""
         comment = str(payload.get("comment") or "")
         if len(comment) > 2000:
             raise HTTPException(status_code=400, detail="Comment must be 2000 characters or fewer")
@@ -426,7 +606,6 @@ def create_app(db_path: str = "events.db"):
 
     @application.post("/api/incidents/{incident_id}/classification")
     def update_incident_classification(incident_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-        """Save the analyst's true-positive/false-positive decision and reason."""
         classification = str(payload.get("classification") or "").strip().lower()
         reason = str(payload.get("reason") or "")
         if classification not in VALID_CLASSIFICATIONS:
@@ -450,13 +629,14 @@ def create_app(db_path: str = "events.db"):
     def get_ml_status() -> dict[str, Any]:
         """Return Isolation Forest model metadata, AI engine status, and recent ML detections."""
         ai_configured = orchestrator.llm_investigator.is_configured()
+        source_label = "Gemini LLM" if orchestrator.llm_investigator.source_name == "gemini" else "DeepSeek LLM"
         return {
             **orchestrator.ml_detector.get_status(),
             **orchestrator.ml_store.get_summary_counts(),
             "ai_engine": {
                 "configured": ai_configured,
-                "mode": "DeepSeek LLM" if ai_configured else "Evidence-Based Offline AI",
-                "status": "Connected (DeepSeek LLM)" if ai_configured else "Connected (Offline Evidence Mode)",
+                "mode": source_label if ai_configured else "Evidence-Based Offline AI",
+                "status": f"Connected ({source_label})" if ai_configured else "Connected (Offline Evidence Mode)",
             },
             "recent_results": orchestrator.ml_store.get_recent(limit=30, anomalies_only=False),
         }
@@ -465,7 +645,10 @@ def create_app(db_path: str = "events.db"):
     def retrain_ml_model(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """Retrain the Isolation Forest model on stored events combined with baseline samples."""
         body = payload or {}
-        limit = int(body.get("limit", 2000))
+        try:
+            limit = int(body.get("limit", 2000))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="limit must be an integer") from exc
         stored_events = orchestrator.event_store.get_recent_events(limit=max(1, min(limit, 10000)))
         status = orchestrator.ml_detector.fit_from_events(stored_events, include_default_baseline=True)
         return {
@@ -624,8 +807,8 @@ def create_app(db_path: str = "events.db"):
 
 
 if "PYTEST_CURRENT_TEST" not in os.environ:
-    apply_env(PROJECT_ROOT / ".env")
-    app = create_app(str(PROJECT_ROOT / "events.db")) if FastAPI is not None else None
+    _load_runtime_env()
+    app = create_app(str(APP_DIR / "events.db")) if FastAPI is not None else None
 else:
     app = None
 

@@ -6,6 +6,7 @@ import copy
 import json
 import logging
 import os
+import re
 from typing import Any
 
 from backend.threat_intel.base import has_usable_api_key
@@ -29,8 +30,18 @@ class LLMInvestigator:
 
     def __init__(self, api_key: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else os.environ.get("DEEPSEEK_API_KEY")
+        self.model = "deepseek-chat"
+        self.source_name = "deepseek"
+        base_url = "https://api.deepseek.com"
+        if api_key is None and not has_usable_api_key(self.api_key):
+            gemini_key = os.environ.get("GEMINI_API_KEY")
+            if has_usable_api_key(gemini_key):
+                self.api_key = gemini_key
+                self.model = "gemini-3.5-flash-lite"
+                self.source_name = "gemini"
+                base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
         if OpenAI is not None and has_usable_api_key(self.api_key):
-            self.client = OpenAI(api_key=self.api_key, base_url="https://api.deepseek.com")
+            self.client = OpenAI(api_key=self.api_key, base_url=base_url)
         else:
             self.client = None
 
@@ -44,36 +55,66 @@ class LLMInvestigator:
             return self._build_local_report(incident_context)
 
         prompt = self._build_prompt(incident_context)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a senior SOC analyst. Return a valid compact JSON object only (no markdown fences). "
+                    "Analyze all five investigation steps concisely for technical and non-technical readers. The JSON "
+                    "must contain summary_simple, summary_detailed, risk_assessment_simple, "
+                    "risk_assessment_detailed, recommended_actions (array), mitigation_plan, and "
+                    "investigation_steps (exactly five objects). Every step must contain step, title, "
+                    "objective, simple_explanation, detailed_explanation, findings (array), "
+                    "reasoning (array), source_evidence (array), limitations (array), and evidence "
+                    "(array). Keep strings concise (1-3 sentences each). Use only the supplied context. "
+                    "Never invent IOC values, provider scores, reputation values, network signatures, "
+                    "log events, or a true/false-positive decision. Step 4 must report the current analyst "
+                    "label as pending unless the context contains a manual label. Keep provider values unchanged."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ]
         try:
-            response = self.client.chat.completions.create(
-                model="deepseek-chat",
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a senior SOC analyst. Return JSON only. Analyze all five investigation "
-                            "steps and explain the result for technical and non-technical readers. The JSON "
-                            "must contain summary_simple, summary_detailed, risk_assessment_simple, "
-                            "risk_assessment_detailed, recommended_actions (array), mitigation_plan, and "
-                            "investigation_steps (exactly five objects). Every step must contain step, title, "
-                            "objective, simple_explanation, detailed_explanation, findings (array), "
-                            "reasoning (array), source_evidence (array), limitations (array), and evidence "
-                            "(array). Use only the supplied context. Never invent IOC values, provider scores, "
-                            "reputation values, network signatures, log events, or a true/false-positive "
-                            "decision. Step 4 must report the current analyst label as pending unless the "
-                            "context contains a manual label. Keep the original provider values unchanged."
-                        ),
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                temperature=0.2,
-                max_tokens=2600,
-            )
-            content = response.choices[0].message.content
-            if not content:
-                raise ValueError("Empty response from LLM")
-            report = self._parse_json_response(content)
-            return self._decorate_report(report, incident_context, source="deepseek", is_mock=False)
+            content = ""
+            last_error: Exception | None = None
+            for attempt in range(2):
+                attempt_messages = list(messages)
+                if attempt == 1:
+                    attempt_messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "Your previous reply had invalid JSON syntax. Return strictly valid RFC 8259 JSON "
+                                "with double-quoted property names, properly escaped quotes/newlines, and no trailing commas."
+                            ),
+                        }
+                    )
+                request_kwargs: dict[str, Any] = {
+                    "model": self.model,
+                    "messages": attempt_messages,
+                    "temperature": 0.2,
+                    "max_tokens": 4096,
+                    "response_format": {"type": "json_object"},
+                }
+                try:
+                    response = self.client.chat.completions.create(**request_kwargs)
+                except Exception as exc:
+                    if "response_format" in str(exc).lower():
+                        request_kwargs.pop("response_format", None)
+                        response = self.client.chat.completions.create(**request_kwargs)
+                    else:
+                        raise
+                content = response.choices[0].message.content or ""
+                if not content:
+                    last_error = ValueError("Empty response from LLM")
+                    continue
+                try:
+                    report = self._parse_json_response(content)
+                    return self._decorate_report(report, incident_context, source=self.source_name, is_mock=False)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    last_error = exc
+                    continue
+            raise last_error or ValueError("LLM failed to produce valid JSON")
         except Exception as exc:
             logger.warning("LLM investigation failed: %s", exc)
             report = self._build_local_report(incident_context)
@@ -292,8 +333,10 @@ class LLMInvestigator:
     ) -> dict[str, Any]:
         normalized = dict(fallback_step)
         normalized["step"] = step_number
-        normalized["title"] = self._first_text(candidate.get("title"), fallback_step["title"])
-        normalized["objective"] = self._first_text(candidate.get("objective"), fallback_step["objective"])
+        normalized["title"] = fallback_step["title"]
+        normalized["objective"] = fallback_step["objective"]
+        if step_number == 4:
+            return normalized
         normalized["simple_explanation"] = self._first_text(
             candidate.get("simple_explanation"), candidate.get("simple"), fallback_step["simple_explanation"]
         )
@@ -363,9 +406,17 @@ class LLMInvestigator:
     @staticmethod
     def _parse_json_response(content: str) -> dict[str, Any]:
         cleaned = content.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.removeprefix("```").removeprefix("json").removesuffix("```").strip()
-        parsed = json.loads(cleaned)
+        fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, flags=re.IGNORECASE)
+        if fence_match:
+            cleaned = fence_match.group(1).strip()
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start == -1 or end <= start:
+                raise
+            parsed = json.loads(cleaned[start : end + 1])
         if not isinstance(parsed, dict):
             raise ValueError("LLM response must be a JSON object")
         return parsed
@@ -408,12 +459,13 @@ class LLMInvestigator:
     def _build_prompt(self, ctx: dict[str, Any]) -> str:
         """Format incident context while keeping the model grounded in evidence."""
         risk_score = ctx.get("risk_score") if isinstance(ctx.get("risk_score"), dict) else {}
+        score_value = risk_score.get("score", risk_score.get("risk_score", "None"))
         return f"""
 Analyze the following security incident context. Complete all five investigation steps.
 
 Incident Title: {ctx.get('title', 'Unknown')}
 Severity Hint: {ctx.get('severity', 'Unknown')}
-Risk Score: {risk_score.get('score', 'None')}
+Risk Score: {score_value}
 Current Analyst Classification: {ctx.get('classification', 'pending')}
 Classification Reason: {ctx.get('classification_reason', '')}
 

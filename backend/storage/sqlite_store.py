@@ -96,6 +96,12 @@ class SQLiteEventStore:
             ).fetchall()
             return [self._decode_row(row) for row in rows]
 
+    def count_events(self) -> int:
+        """Return total number of stored events."""
+        with self._connection() as connection:
+            row = connection.execute("SELECT COUNT(*) FROM events").fetchone()
+            return int(row[0]) if row else 0
+
     def get_events_since(self, since: datetime | str) -> list[dict[str, Any]]:
         """Return stored events in chronological order from an ISO timestamp."""
         if isinstance(since, datetime):

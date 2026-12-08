@@ -85,33 +85,44 @@ def generate_scenario(
         events.append(_event(now, "network_connection", username=username, source_ip=malicious_ip))
         return events
 
-    if name in {"failed_logins", "login_then_success", "suspicious_process"}:
-        login_ip = source_ip or _get_random_public_ip("login")
+    if name in {"failed_logins", "login_then_success"}:
+        login_ip = source_ip or _get_random_clean_public_ip("login")
         events = [
             _event(now - timedelta(minutes=index), "login_failed", username=username, source_ip=login_ip)
             for index in range(5, 0, -1)
         ]
-        if name in {"login_then_success", "suspicious_process"}:
+        if name == "login_then_success":
             events.append(_event(now, "login_success", username=username, source_ip=login_ip, status="success"))
-        if name == "suspicious_process":
-            events.append(_event(now, "process_created", username=username, process_name="powershell.exe", source_ip=login_ip))
+        return events
+
+    if name == "suspicious_process":
+        proc_ip = source_ip or _get_random_clean_public_ip("suspicious_process")
+        events = [
+            _event(now - timedelta(minutes=index), "login_failed", username=username, source_ip=proc_ip)
+            for index in range(4, 0, -1)
+        ]
+        events.extend([
+            _event(now - timedelta(minutes=1), "network_connection", username=username, source_ip=proc_ip, status="success"),
+            _event(now, "login_success", username=username, source_ip=proc_ip, status="success"),
+            _event(now, "process_created", username=username, process_name="powershell.exe", source_ip=proc_ip),
+        ])
         return events
 
     events = []
     if name == "network_scan":
-        scan_ip = source_ip or _get_random_public_ip("scan")
+        scan_ip = source_ip or _get_random_clean_public_ip("scan")
         events.append(_event(now, "network_scan", username=username, source_ip=scan_ip, process_name="nmap.exe"))
     elif name == "file_access":
-        file_ip = source_ip or _get_random_public_ip("file_access")
+        file_ip = source_ip or _get_random_clean_public_ip("file_access")
         events.append(_event(now, "sensitive_file_access", username=username, source_ip=file_ip, process_name="explorer.exe", file_name="C:\\Windows\\System32\\secrets.docx"))
     elif name == "privilege_escalation":
-        priv_ip = source_ip or _get_random_public_ip("priv_esc")
+        priv_ip = source_ip or _get_random_clean_public_ip("priv_esc")
         events.append(_event(now, "privilege_escalation", username="normaluser", process_name="whoami.exe", source_ip=priv_ip))
     elif name == "data_exfiltration":
-        exfil_ip = source_ip or _get_random_public_ip("exfil")
+        exfil_ip = source_ip or _get_random_flagged_ip("exfil")
         events.append(_event(now, "data_exfiltration", username=username, source_ip=exfil_ip, process_name="curl.exe", file_name="C:\\Users\\student\\Documents\\database.sql"))
     elif name == "ransomware":
-        ransom_ip = source_ip or _get_random_public_ip("ransomware")
+        ransom_ip = source_ip or _get_random_flagged_ip("ransomware")
         events.append(_event(now, "mass_file_encryption", username=username, source_ip=ransom_ip, process_name="cipher.exe", file_name="C:\\Users\\student\\Documents\\encrypted.txt"))
 
     return events
@@ -153,6 +164,26 @@ def _get_random_public_ip(seed_key: str | None = None) -> str:
     if seed_key and seed_key in _RANDOM_SEED_IPS:
         return _RANDOM_SEED_IPS[seed_key]
     ip = random.choice(MIXED_SIMULATION_IPS)
+    if seed_key:
+        _RANDOM_SEED_IPS[seed_key] = ip
+    return ip
+
+
+def _get_random_clean_public_ip(seed_key: str | None = None) -> str:
+    """Pick a random non-flagged public IP so low/medium scenarios do not escalate to watchlist critical."""
+    if seed_key and seed_key in _RANDOM_SEED_IPS:
+        return _RANDOM_SEED_IPS[seed_key]
+    ip = random.choice(NOT_FLAGGED_IPS)
+    if seed_key:
+        _RANDOM_SEED_IPS[seed_key] = ip
+    return ip
+
+
+def _get_random_flagged_ip(seed_key: str | None = None) -> str:
+    """Pick a random flagged public IP for critical scenarios."""
+    if seed_key and seed_key in _RANDOM_SEED_IPS:
+        return _RANDOM_SEED_IPS[seed_key]
+    ip = random.choice(FLAGGED_IPS)
     if seed_key:
         _RANDOM_SEED_IPS[seed_key] = ip
     return ip

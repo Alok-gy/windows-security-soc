@@ -65,6 +65,41 @@ class TestCorrelationEngine(unittest.TestCase):
         # Overlap is empty -> different incidents
         self.assertEqual(len(incidents), 2)
 
+    def test_bridging_signal_merges_previously_disjoint_incidents(self):
+        now = datetime(2026, 9, 28, 12, 0, tzinfo=timezone.utc)
+        normalized_events = [
+            {"event_id": "e1", "timestamp": (now - timedelta(minutes=2)).isoformat()},
+            {"event_id": "e2", "timestamp": (now - timedelta(minutes=1)).isoformat()},
+        ]
+        s1 = CorrelationSignal(
+            signal_type="detection",
+            severity="high",
+            title="Brute Force Detection",
+            evaluated_at=now.isoformat(),
+            matched_event_ids=["e1"],
+            raw={},
+        )
+        s2 = CorrelationSignal(
+            signal_type="detection",
+            severity="medium",
+            title="PowerShell Execution Rule",
+            evaluated_at=now.isoformat(),
+            matched_event_ids=["e2"],
+            raw={},
+        )
+        s3 = CorrelationSignal(
+            signal_type="baseline",
+            severity="high",
+            title="Baseline Deviation: Normal Event Burst Volume",
+            evaluated_at=now.isoformat(),
+            matched_event_ids=["e1", "e2"],
+            raw={},
+        )
+        incidents = CorrelationEngine().correlate([s1, s2, s3], normalized_events, now=now)
+        self.assertEqual(len(incidents), 1)
+        self.assertEqual(set(incidents[0].evidence_event_ids), {"e1", "e2"})
+        self.assertEqual(len(incidents[0].signals), 3)
+
 
 class TestIncidentStore(unittest.TestCase):
     def test_incident_round_trip(self):

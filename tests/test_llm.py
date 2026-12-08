@@ -110,6 +110,85 @@ class TestLLMInvestigator(unittest.TestCase):
         self.assertEqual([step["step"] for step in report["investigation_steps"]], [1, 2, 3, 4, 5])
         self.assertTrue(all(isinstance(step["evidence"], list) for step in report["investigation_steps"]))
 
+    def test_parses_noisy_json_and_handles_response_format_fallback_and_risk_score_key(self):
+        captured_prompts = []
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                captured_prompts.append(kwargs["messages"][1]["content"])
+                if "response_format" in kwargs:
+                    raise ValueError("Unsupported parameter: response_format")
+
+                class Message:
+                    content = 'Here is the JSON:\n```json\n{"summary":"Wrapped summary","risk_assessment":"High","recommended_actions":["Isolate"],"mitigation_plan":"Contain","investigation_steps":[]}\n```'
+
+                class Choice:
+                    message = Message()
+
+                class Response:
+                    choices = [Choice()]
+
+                return Response()
+
+        class FakeClient:
+            chat = type("Chat", (), {"completions": FakeCompletions()})()
+
+        investigator = LLMInvestigator(api_key="")
+        investigator.client = FakeClient()
+        investigator.source_name = "gemini"
+        report = investigator.analyze_incident({
+            "title": "Malicious IP Attack",
+            "severity": "critical",
+            "risk_score": {"risk_score": 239.0},
+            "timeline": [],
+            "iocs": {},
+        })
+        self.assertFalse(report["is_mock"])
+        self.assertEqual(report["analysis_source"], "gemini")
+        self.assertEqual(report["summary"], "Wrapped summary")
+        self.assertIn("Risk Score: 239.0", captured_prompts[0])
+
+    def test_retries_when_first_llm_reply_has_invalid_json(self):
+        calls = {"count": 0}
+
+        class FakeCompletions:
+            def create(self, **_kwargs):
+                calls["count"] += 1
+
+                class Message:
+                    content = (
+                        '{"summary":"Broken", bad_key: 1}'
+                        if calls["count"] == 1
+                        else '{"summary":"Recovered summary","risk_assessment":"Critical","recommended_actions":["Block IP"],"mitigation_plan":"Block","investigation_steps":[{"step":4,"title":"Wrong Title","simple_explanation":"Wrong step 4"}]}'
+                    )
+
+                class Choice:
+                    message = Message()
+
+                class Response:
+                    choices = [Choice()]
+
+                return Response()
+
+        class FakeClient:
+            chat = type("Chat", (), {"completions": FakeCompletions()})()
+
+        investigator = LLMInvestigator(api_key="")
+        investigator.client = FakeClient()
+        investigator.source_name = "gemini"
+        report = investigator.analyze_incident({
+            "title": "Malicious IP Attack",
+            "severity": "critical",
+            "risk_score": {"risk_score": 100.0},
+            "timeline": [],
+            "iocs": {},
+        })
+        self.assertEqual(calls["count"], 2)
+        self.assertFalse(report["is_mock"])
+        self.assertEqual(report["summary"], "Recovered summary")
+        self.assertEqual(report["investigation_steps"][3]["title"], "Analyst classification")
+        self.assertIn("Pending analyst review", report["investigation_steps"][3]["simple_explanation"])
+
 
 if __name__ == "__main__":
     unittest.main()

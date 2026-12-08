@@ -56,7 +56,7 @@ class WindowsEventCollector:
                     handle,
                     flags,
                     0,
-                    self.config.records_per_channel - len(records),
+                    max(4096, self.config.records_per_channel * 512),
                 )
                 if not batch:
                     break
@@ -119,7 +119,7 @@ class WindowsEventCollector:
                     handle,
                     flags,
                     0,
-                    self.config.records_per_channel,
+                    max(4096, self.config.records_per_channel * 512),
                 )
                 if not batch:
                     break
@@ -151,6 +151,32 @@ class WindowsEventCollector:
                 "pywin32 is required to collect Windows Event Logs. "
                 "Install dependencies with: pip install -r requirements.txt"
             )
+
+    def check_channel_access(self, channels: tuple[str, ...] | list[str]) -> dict[str, dict[str, Any]]:
+        """Check whether each Windows event channel can be opened without admin errors."""
+        results: dict[str, dict[str, Any]] = {}
+        if win32evtlog is None:
+            for ch in channels:
+                results[ch] = {"accessible": False, "requires_admin": False, "error": "pywin32 not installed"}
+            return results
+        for ch in channels:
+            try:
+                handle = win32evtlog.OpenEventLog(self.config.computer, ch)
+                try:
+                    win32evtlog.CloseEventLog(handle)
+                except Exception:
+                    pass
+                results[ch] = {"accessible": True, "requires_admin": False, "error": None}
+            except Exception as exc:
+                msg = str(exc)
+                winerr = getattr(exc, "winerror", None)
+                is_denied = isinstance(exc, PermissionError) or winerr == 5 or "access is denied" in msg.lower()
+                results[ch] = {
+                    "accessible": False,
+                    "requires_admin": is_denied,
+                    "error": "Requires Administrator privileges" if is_denied else msg,
+                }
+        return results
 
 
 def _event_id(value: Any) -> int | None:

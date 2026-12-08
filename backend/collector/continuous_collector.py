@@ -83,7 +83,7 @@ def run_continuous_collector(
             last_seen = cursors.load()
             events, updated = collector.collect_since(last_seen)
             if events:
-                result = orchestrator.process_raw_events(events)
+                result = orchestrator.process_raw_events(events, include_history=False)
                 cursors.save(updated)
                 print(
                     f"Processed {result['processed_events_count']} new events | "
