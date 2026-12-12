@@ -1,10 +1,11 @@
-fastapi
-uvicorn
-pywin32
-requests
-openai>=1.0.0
-python-dotenv
-jinja2
-pytest
-numpy
-scikit-learn
+fastapi==0.142.0
+uvicorn==0.52.4
+pywin32==312; sys_platform == "win32"
+requests==2.32.5
+openai==3.21.0
+python-dotenv==1.2.3
+jinja2==3.1.6
+pytest==8.4.2
+numpy==2.3.3
+scikit-learn==1.8.0
+httpx==0.28.1

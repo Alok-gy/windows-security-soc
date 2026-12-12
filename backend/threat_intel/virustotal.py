@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any
+from urllib.parse import quote
 
 
 from .base import ThreatIntelProvider, ThreatIntelResult, has_usable_api_key
@@ -41,15 +42,15 @@ class VirusTotalProvider(ThreatIntelProvider):
         return None
 
     def lookup_ip(self, ip: str) -> ThreatIntelResult | None:
-        data = self._query(f"ip_addresses/{ip}")
+        data = self._query(f"ip_addresses/{quote(str(ip).strip(), safe='')}")
         return self._parse_result(data, ip, "ip") if data else None
 
     def lookup_domain(self, domain: str) -> ThreatIntelResult | None:
-        data = self._query(f"domains/{domain}")
+        data = self._query(f"domains/{quote(str(domain).strip(), safe='')}")
         return self._parse_result(data, domain, "domain") if data else None
 
     def lookup_hash(self, file_hash: str) -> ThreatIntelResult | None:
-        data = self._query(f"files/{file_hash}")
+        data = self._query(f"files/{quote(str(file_hash).strip(), safe='')}")
         return self._parse_result(data, file_hash, "hash") if data else None
 
     def _parse_result(self, payload: dict[str, Any], indicator: str, indicator_type: str) -> ThreatIntelResult | None:

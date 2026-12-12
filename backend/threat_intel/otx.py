@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any
+from urllib.parse import quote
 
 
 from .base import ThreatIntelProvider, ThreatIntelResult, has_usable_api_key
@@ -41,13 +42,13 @@ class OTXProvider(ThreatIntelProvider):
         return None
 
     def lookup_ip(self, ip: str) -> ThreatIntelResult | None:
-        return self._parse_result(self._query(f"IPv4/{ip}"), ip, "ip")
+        return self._parse_result(self._query(f"IPv4/{quote(str(ip).strip(), safe='')}"), ip, "ip")
 
     def lookup_domain(self, domain: str) -> ThreatIntelResult | None:
-        return self._parse_result(self._query(f"domain/{domain}"), domain, "domain")
+        return self._parse_result(self._query(f"domain/{quote(str(domain).strip(), safe='')}"), domain, "domain")
 
     def lookup_hash(self, file_hash: str) -> ThreatIntelResult | None:
-        return self._parse_result(self._query(f"file/{file_hash}"), file_hash, "hash")
+        return self._parse_result(self._query(f"file/{quote(str(file_hash).strip(), safe='')}"), file_hash, "hash")
 
     def _parse_result(self, data: dict[str, Any] | None, indicator: str, indicator_type: str) -> ThreatIntelResult | None:
         if not data:

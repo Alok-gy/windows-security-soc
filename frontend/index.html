@@ -1279,6 +1279,54 @@
     return String(str ?? "").replace(/[&<>'"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "'":"&#39;", '"':"&quot;" }[c]));
   }
 
+  function getCookieValue(name) {
+    const prefix = name + "=";
+    for (const part of document.cookie.split(";")) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      }
+    }
+    return "";
+  }
+
+  (function installCsrfFetchWrapper() {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init = {}) {
+      const method = String((init && init.method) || (input instanceof Request ? input.method : "GET")).toUpperCase();
+      const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      const isSameOrigin = !urlStr || urlStr.startsWith("/") || urlStr.startsWith(window.location.origin);
+      if (isSameOrigin && ["POST", "PUT", "DELETE", "PATCH"].includes(method)) {
+        const csrfToken = getCookieValue("soc_csrf");
+        if (csrfToken) {
+          const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+          if (!headers.has("X-CSRF-Token")) {
+            headers.set("X-CSRF-Token", csrfToken);
+          }
+          init = { ...init, headers };
+        }
+      }
+      return origFetch(input, init);
+    };
+  })();
+
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-soc-action]");
+    if (!btn) return;
+    const action = btn.getAttribute("data-soc-action");
+    if (action === "lookup-ip") {
+      lookupSuspiciousIP(btn.getAttribute("data-ip") || "");
+    } else if (action === "simulate-ip") {
+      simulateWithIP(btn.getAttribute("data-ip") || "");
+    } else if (action === "delete-ip") {
+      deleteSuspiciousIP(btn.getAttribute("data-ip") || "");
+    } else if (action === "unblock-ip") {
+      unblockSOARIP(btn.getAttribute("data-ip") || "");
+    } else if (action === "restore-asset") {
+      restoreSOARAsset(btn.getAttribute("data-asset-key") || "");
+    }
+  });
+
   function statusLabel(status) {
     return STATUS_LABELS[status] || "Open";
   }
@@ -1591,15 +1639,22 @@
       return;
     }
     const total = Math.max(1, Number(weekly.total) || 1);
-    const openPct = Math.round(((weekly.open || 0) / total) * 100);
-    const reviewPct = Math.round(((weekly.in_review || 0) / total) * 100);
+    const totalVal = Number(weekly.total) || 0;
+    const openVal = Number(weekly.open) || 0;
+    const reviewVal = Number(weekly.in_review) || 0;
+    const closedVal = Number(weekly.closed) || 0;
+    const highCritVal = Number(weekly.high_critical) || 0;
+    const mediumVal = Number(weekly.medium) || 0;
+    const lowVal = Number(weekly.low) || 0;
+    const openPct = Math.round((openVal / total) * 100);
+    const reviewPct = Math.round((reviewVal / total) * 100);
     const closedPct = Math.max(0, 100 - openPct - reviewPct);
     container.innerHTML = `
       <div class="stat-inline-list">
-        <span class="stat-inline-item">7-Day Total: <strong>${weekly.total}</strong></span>
-        <span class="stat-inline-item">Open: <strong style="color:var(--accent);">${weekly.open}</strong></span>
-        <span class="stat-inline-item">In Review: <strong style="color:var(--warning);">${weekly.in_review}</strong></span>
-        <span class="stat-inline-item">Closed: <strong style="color:var(--success);">${weekly.closed}</strong></span>
+        <span class="stat-inline-item">7-Day Total: <strong>${totalVal}</strong></span>
+        <span class="stat-inline-item">Open: <strong style="color:var(--accent);">${openVal}</strong></span>
+        <span class="stat-inline-item">In Review: <strong style="color:var(--warning);">${reviewVal}</strong></span>
+        <span class="stat-inline-item">Closed: <strong style="color:var(--success);">${closedVal}</strong></span>
       </div>
       <div class="progress-track" title="Open ${openPct}% · In Review ${reviewPct}% · Closed ${closedPct}%">
         <div style="width:${openPct}%; background:var(--accent);"></div>
@@ -1607,9 +1662,9 @@
         <div style="width:${closedPct}%; background:#10b981;"></div>
       </div>
       <div class="stat-inline-list" style="font-size:0.8rem; color:var(--text-muted);">
-        <span>High/Critical: <strong style="color:var(--danger);">${weekly.high_critical}</strong></span>
-        <span>Medium: <strong style="color:var(--warning);">${weekly.medium}</strong></span>
-        <span>Low: <strong style="color:var(--info);">${weekly.low}</strong></span>
+        <span>High/Critical: <strong style="color:var(--danger);">${highCritVal}</strong></span>
+        <span>Medium: <strong style="color:var(--warning);">${mediumVal}</strong></span>
+        <span>Low: <strong style="color:var(--info);">${lowVal}</strong></span>
       </div>
     `;
   }
@@ -2313,9 +2368,9 @@
           <td><span class="badge ${item.source === "user" ? "badge-medium" : "badge-low"}">${escapeHtml(item.source)}</span></td>
           <td>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-sm btn-secondary" onclick="lookupSuspiciousIP('${escapeHtml(item.ip)}')">🌐 Check TI</button>
-              <button class="btn btn-sm" onclick="simulateWithIP('${escapeHtml(item.ip)}')">⚡ Simulate</button>
-              <button class="btn btn-sm btn-danger" onclick="deleteSuspiciousIP('${escapeHtml(item.ip)}')">Delete</button>
+              <button class="btn btn-sm btn-secondary" data-soc-action="lookup-ip" data-ip="${escapeHtml(item.ip)}">🌐 Check TI</button>
+              <button class="btn btn-sm" data-soc-action="simulate-ip" data-ip="${escapeHtml(item.ip)}">⚡ Simulate</button>
+              <button class="btn btn-sm btn-danger" data-soc-action="delete-ip" data-ip="${escapeHtml(item.ip)}">Delete</button>
             </div>
           </td>
         </tr>
@@ -2411,7 +2466,7 @@
           <td>${escapeHtml(b.source || '-')}</td>
           <td style="font-size:0.8rem;color:var(--text-secondary);">${escapeHtml(b.reason || '-')}</td>
           <td style="color:var(--text-muted);white-space:nowrap;">${escapeHtml(formatTime(b.blocked_at))}</td>
-          <td>${b.status === 'blocked' ? `<button class="btn btn-sm btn-secondary" onclick="unblockSOARIP('${escapeHtml(b.ip)}')">Unblock</button>` : '-'}</td>
+          <td>${b.status === 'blocked' ? `<button class="btn btn-sm btn-secondary" data-soc-action="unblock-ip" data-ip="${escapeHtml(b.ip)}">Unblock</button>` : '-'}</td>
         </tr>
       `).join("") : `<tr><td colspan="6" style="color:var(--text-muted);text-align:center;">No blocked IPs yet.</td></tr>`;
     }
@@ -2425,7 +2480,7 @@
           <td><code>${escapeHtml(q.asset_name)}</code></td>
           <td><span class="badge ${q.status === 'quarantined' ? 'badge-high' : 'badge-live'}">${escapeHtml(q.status)}</span></td>
           <td style="font-size:0.8rem;color:var(--text-secondary);">${escapeHtml(q.reason || '-')}</td>
-          <td>${q.status === 'quarantined' ? `<button class="btn btn-sm btn-secondary" onclick="restoreSOARAsset('${escapeHtml(q.asset_key)}')">Restore</button>` : '-'}</td>
+          <td>${q.status === 'quarantined' ? `<button class="btn btn-sm btn-secondary" data-soc-action="restore-asset" data-asset-key="${escapeHtml(q.asset_key)}">Restore</button>` : '-'}</td>
         </tr>
       `).join("") : `<tr><td colspan="5" style="color:var(--text-muted);text-align:center;">No quarantined accounts or hosts.</td></tr>`;
     }

@@ -6,13 +6,18 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import os
 import secrets
+import shutil
 import sys
 import threading
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 try:
     from fastapi import FastAPI, HTTPException, Query, Request
@@ -59,23 +64,78 @@ def _load_runtime_env() -> None:
 
 
 ALLOWED_COLLECTOR_CHANNELS = ("Security", "System", "Application")
+SESSION_TTL_SECONDS = 86400 * 7
+DEFAULT_ALLOWED_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000")
+logger = logging.getLogger(__name__)
 
 
-def _sign_session_token(username: str, secret: str) -> str:
-    sig = hmac.new(secret.encode("utf-8"), username.encode("utf-8"), hashlib.sha256).hexdigest()
-    return f"{username}:{sig}"
+class _SlidingWindowRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter."""
+
+    def __init__(self) -> None:
+        self._hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def allow(self, bucket: str, client_key: str, limit: int, window_seconds: int) -> bool:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        key = (bucket, client_key or "unknown")
+        with self._lock:
+            dq = self._hits[key]
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                return False
+            dq.append(now)
+            return True
 
 
-def _verify_session_token(token: str | None, expected_user: str, secret: str) -> str | None:
-    if not token or ":" not in token:
+def _parse_allowed_origins() -> list[str]:
+    raw = os.environ.get("SOC_ALLOWED_ORIGINS", "").strip()
+    if not raw:
+        return list(DEFAULT_ALLOWED_ORIGINS)
+    origins = [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+    return [origin for origin in origins if origin != "*"] or list(DEFAULT_ALLOWED_ORIGINS)
+
+
+def _sign_session_token(username: str, secret: str, ttl_seconds: int = SESSION_TTL_SECONDS) -> str:
+    exp = int(time.time()) + max(60, ttl_seconds)
+    nonce = secrets.token_hex(12)
+    payload = f"{username}:{exp}:{nonce}"
+    sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig}"
+
+
+def _token_signature(token: str | None) -> str | None:
+    if not token or token.count(":") != 3:
         return None
-    user, _, sig = token.partition(":")
-    if not hmac.compare_digest(user, expected_user):
+    return token.rsplit(":", 1)[-1]
+
+
+def _verify_session_token(
+    token: str | None,
+    expected_user: str,
+    secret: str,
+    revoked_tokens: dict[str, int] | None = None,
+) -> str | None:
+    if not token or token.count(":") != 3:
         return None
-    expected_sig = hmac.new(secret.encode("utf-8"), user.encode("utf-8"), hashlib.sha256).hexdigest()
-    if hmac.compare_digest(sig, expected_sig):
-        return user
-    return None
+    user, exp_str, nonce, sig = token.split(":", 3)
+    if not nonce or not hmac.compare_digest(user, expected_user):
+        return None
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return None
+    if exp <= int(time.time()):
+        return None
+    payload = f"{user}:{exp_str}:{nonce}"
+    expected_sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+    if revoked_tokens is not None and sig in revoked_tokens:
+        return None
+    return user
 
 
 def create_app(db_path: str = "events.db", require_auth: bool | None = None):
@@ -88,14 +148,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         version="1.0.0",
     )
 
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
+    allowed_origins = _parse_allowed_origins()
     orchestrator = PipelineOrchestrator(db_path=db_path)
     if orchestrator.report_store.get_meta("default_rules_seeded") != "1":
         seed_default_rules(orchestrator)
@@ -110,10 +163,14 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         if env_flag is not None:
             auth_enabled = env_flag.strip().lower() not in {"0", "false", "no", "off"}
         else:
-            auth_enabled = False
+            auth_enabled = "PORT" in os.environ
 
     auth_username = os.environ.get("SOC_ANALYST_USERNAME", "analyst").strip() or "analyst"
     auth_password = os.environ.get("SOC_ANALYST_PASSWORD", "socadmin123")
+    if auth_enabled and (not auth_password or auth_password == "socadmin123"):
+        logger.warning(
+            "SOC authentication is enabled with the default password; set a strong SOC_ANALYST_PASSWORD in .env before deployment."
+        )
     auth_secret = os.environ.get("SOC_SESSION_SECRET", "").strip()
     if not auth_secret:
         auth_secret = orchestrator.report_store.get_meta("auth_secret") or ""
@@ -121,23 +178,110 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             auth_secret = secrets.token_hex(32)
             orchestrator.report_store.set_meta("auth_secret", auth_secret)
 
-    def _current_user(request: Request) -> str | None:
+    revoked_tokens: dict[str, int] = {}
+    revoked_lock = threading.Lock()
+    rate_limiter = _SlidingWindowRateLimiter()
+
+    def _prune_revoked_locked(now_ts: int) -> None:
+        expired = [sig for sig, exp_ts in revoked_tokens.items() if exp_ts <= now_ts]
+        for sig in expired:
+            revoked_tokens.pop(sig, None)
+
+    def _raw_token_from_request(request: Request) -> str | None:
         cookie_token = request.cookies.get("soc_session")
-        user = _verify_session_token(cookie_token, auth_username, auth_secret)
+        if cookie_token:
+            return cookie_token
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            return auth_header[7:].strip()
+        return None
+
+    def _current_user(request: Request) -> str | None:
+        with revoked_lock:
+            _prune_revoked_locked(int(time.time()))
+            snapshot = dict(revoked_tokens)
+        cookie_token = request.cookies.get("soc_session")
+        user = _verify_session_token(cookie_token, auth_username, auth_secret, snapshot)
         if user:
             return user
         auth_header = request.headers.get("authorization", "")
         if auth_header.lower().startswith("bearer "):
-            return _verify_session_token(auth_header[7:].strip(), auth_username, auth_secret)
+            return _verify_session_token(auth_header[7:].strip(), auth_username, auth_secret, snapshot)
         return None
 
+    def _is_same_origin_or_allowed(origin_or_referer: str, request: Request) -> bool:
+        parsed = urlparse(origin_or_referer)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            return False
+        candidate = f"{parsed.scheme}://{parsed.netloc}".lower()
+        host_header = (request.headers.get("host") or "").strip().lower()
+        request_origin = f"{request.url.scheme}://{host_header}".lower() if host_header else ""
+        allowed_set = {o.lower() for o in allowed_origins}
+        if request_origin:
+            allowed_set.add(request_origin)
+        return candidate in allowed_set
+
+    def _client_ip(request: Request) -> str:
+        return request.client.host if request.client and request.client.host else "unknown"
+
     @application.middleware("http")
-    async def auth_middleware(request: Request, call_next):
-        if auth_enabled and request.url.path.startswith("/api/"):
+    async def security_and_auth_middleware(request: Request, call_next):
+        path = request.url.path
+        method = request.method.upper()
+        is_mutating = method in {"POST", "PUT", "DELETE", "PATCH"}
+
+        if is_mutating and path.startswith("/api/"):
+            sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+            if sec_fetch_site == "cross-site":
+                return JSONResponse(status_code=403, content={"detail": "Cross-site request blocked"})
+            origin = (request.headers.get("origin") or "").strip()
+            if origin and not _is_same_origin_or_allowed(origin, request):
+                return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+            referer = (request.headers.get("referer") or "").strip()
+            if not origin and referer and not _is_same_origin_or_allowed(referer, request):
+                return JSONResponse(status_code=403, content={"detail": "Referer not allowed"})
+
+            csrf_cookie = request.cookies.get("soc_csrf")
+            csrf_header = request.headers.get("x-csrf-token")
+            if csrf_cookie and csrf_header is not None and not hmac.compare_digest(csrf_cookie, csrf_header):
+                return JSONResponse(status_code=403, content={"detail": "Invalid CSRF token"})
+
+        if auth_enabled and method != "OPTIONS" and path.startswith("/api/"):
             open_paths = {"/api/auth/status", "/api/auth/login", "/api/auth/logout"}
-            if request.url.path not in open_paths and _current_user(request) is None:
+            if path not in open_paths and _current_user(request) is None:
                 return JSONResponse(status_code=401, content={"detail": "Authentication required"})
-        return await call_next(request)
+
+        client_ip = _client_ip(request)
+        if path == "/api/auth/login" and method == "POST":
+            if not rate_limiter.allow("login", client_ip, limit=10, window_seconds=60):
+                return JSONResponse(status_code=429, content={"detail": "Too many login attempts. Please wait and try again."})
+        elif method == "POST" and (
+            path in {"/api/threat-intel/lookup", "/api/pipeline/simulate", "/api/pipeline/simulate-mixed", "/api/events/collect"}
+            or (path.startswith("/api/incidents/") and path.endswith("/investigation"))
+        ):
+            if not rate_limiter.allow("compute_api", client_ip, limit=30, window_seconds=60):
+                return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Please wait before retrying."})
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        content_type = (response.headers.get("content-type") or "").lower()
+        if "text/html" in content_type:
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+            )
+        return response
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
+    )
 
     @application.get("/api/auth/status")
     def auth_status(request: Request) -> dict[str, Any]:
@@ -149,26 +293,46 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         }
 
     @application.post("/api/auth/login")
-    def auth_login(payload: dict[str, Any]) -> JSONResponse:
+    def auth_login(request: Request, payload: dict[str, Any]) -> JSONResponse:
         username = str(payload.get("username") or "").strip()
         password = str(payload.get("password") or "")
-        if not (hmac.compare_digest(username, auth_username) and hmac.compare_digest(password, auth_password)):
+        if not auth_password or not (
+            hmac.compare_digest(username, auth_username) and hmac.compare_digest(password, auth_password)
+        ):
             raise HTTPException(status_code=401, detail="Invalid username or password")
         token = _sign_session_token(auth_username, auth_secret)
+        csrf_token = secrets.token_urlsafe(24)
+        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
         response = JSONResponse({"authenticated": True, "username": auth_username, "token": token})
         response.set_cookie(
             key="soc_session",
             value=token,
             httponly=True,
             samesite="lax",
-            max_age=86400 * 7,
+            secure=is_https,
+            max_age=SESSION_TTL_SECONDS,
+        )
+        response.set_cookie(
+            key="soc_csrf",
+            value=csrf_token,
+            httponly=False,
+            samesite="lax",
+            secure=is_https,
+            max_age=SESSION_TTL_SECONDS,
         )
         return response
 
     @application.post("/api/auth/logout")
-    def auth_logout() -> JSONResponse:
+    def auth_logout(request: Request) -> JSONResponse:
+        raw_token = _raw_token_from_request(request)
+        sig = _token_signature(raw_token)
+        if sig:
+            with revoked_lock:
+                _prune_revoked_locked(int(time.time()))
+                revoked_tokens[sig] = int(time.time()) + SESSION_TTL_SECONDS
         response = JSONResponse({"authenticated": False, "username": None})
         response.delete_cookie("soc_session")
+        response.delete_cookie("soc_csrf")
         return response
 
     application.include_router(create_detection_router(detection_store))
@@ -176,20 +340,24 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
 
     @application.get("/", response_class=HTMLResponse)
-    def index_page() -> str:
+    def index_page() -> HTMLResponse:
         index_file = FRONTEND_DIR / "index.html"
         if not index_file.exists():
-            return HTMLResponse("<h1>SOC Dashboard Frontend Not Found</h1>", headers={"Cache-Control": "no-store"})
+            return HTMLResponse("<h1>SOC Dashboard Frontend Not Found</h1>", status_code=404, headers={"Cache-Control": "no-store"})
         return HTMLResponse(index_file.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
     @application.get("/detection-rules", response_class=HTMLResponse)
     def detection_rules_page():
         page = FRONTEND_DIR / "detection_rules.html"
+        if not page.exists():
+            return HTMLResponse("<h1>Detection Rules page not found</h1>", status_code=404, headers={"Cache-Control": "no-store"})
         return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
     @application.get("/baselines", response_class=HTMLResponse)
     def baselines_page():
         page = FRONTEND_DIR / "baselines.html"
+        if not page.exists():
+            return HTMLResponse("<h1>Baselines page not found</h1>", status_code=404, headers={"Cache-Control": "no-store"})
         return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
 
@@ -245,8 +413,9 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             if raw_events:
                 cursors.save(updated_cursors)
             return {"status": "success", "collected": len(raw_events), "pipeline": pipeline_result}
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Windows event collection failed: {exc}")
+        except Exception:
+            logger.exception("Windows event collection failed")
+            raise HTTPException(status_code=500, detail="Windows event collection failed due to an internal error")
 
     @application.post("/api/pipeline/simulate")
     def run_simulation(
@@ -268,7 +437,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Simulation failed: {exc}") from exc
+            logger.exception("Simulation failed")
+            raise HTTPException(status_code=500, detail="Simulation failed due to an internal error") from exc
 
     @application.post("/api/pipeline/simulate-mixed")
     def run_mixed_simulation(
@@ -286,7 +456,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Mixed simulation failed: {exc}") from exc
+            logger.exception("Mixed simulation failed")
+            raise HTTPException(status_code=500, detail="Mixed simulation failed due to an internal error") from exc
 
     @application.get("/api/simulator/ips")
     def get_simulator_ip_pool() -> dict[str, Any]:
@@ -304,7 +475,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         try:
             result = orchestrator.reinvestigate_incident(incident_id)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Investigation failed: {exc}") from exc
+            logger.exception("Investigation failed for incident %s", incident_id)
+            raise HTTPException(status_code=500, detail="Investigation failed due to an internal error") from exc
         if result is None:
             raise HTTPException(status_code=404, detail="Incident not found")
         return result
@@ -608,6 +780,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     def update_incident_classification(incident_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         classification = str(payload.get("classification") or "").strip().lower()
         reason = str(payload.get("reason") or "")
+        if len(reason) > 2000:
+            raise HTTPException(status_code=400, detail="Classification reason must be 2000 characters or fewer")
         if classification not in VALID_CLASSIFICATIONS:
             raise HTTPException(
                 status_code=400,
@@ -692,6 +866,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             events = orchestrator.event_store.get_recent_events(limit=50)
         if not isinstance(events, list):
             raise HTTPException(status_code=400, detail="events must be a list")
+        if len(events) > 1000:
+            raise HTTPException(status_code=400, detail="events batch cannot exceed 1000 items")
         results = orchestrator.ml_detector.score_batch(events)
         if body.get("save"):
             orchestrator.ml_store.save_batch(results)
@@ -806,9 +982,22 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     return application
 
 
+def _resolve_db_path() -> str:
+    data_dir_env = os.environ.get("DATA_DIR", "").strip()
+    if data_dir_env:
+        data_dir = Path(data_dir_env)
+        data_dir.mkdir(parents=True, exist_ok=True)
+        db_file = data_dir / "events.db"
+        seed_file = APP_DIR / "seed.sqlite"
+        if not db_file.exists() and seed_file.exists():
+            shutil.copy2(seed_file, db_file)
+        return str(db_file)
+    return str(APP_DIR / "events.db")
+
+
 if "PYTEST_CURRENT_TEST" not in os.environ:
     _load_runtime_env()
-    app = create_app(str(APP_DIR / "events.db")) if FastAPI is not None else None
+    app = create_app(_resolve_db_path()) if FastAPI is not None else None
 else:
     app = None
 
@@ -816,5 +1005,7 @@ else:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8000, reload=False)
+    port = int(os.environ.get("PORT", "8000"))
+    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    uvicorn.run(app, host=host, port=port, reload=False)
 
