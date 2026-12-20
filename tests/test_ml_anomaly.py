@@ -153,6 +153,30 @@ class TestMLAnomalyDetector(unittest.TestCase):
         self.assertLess(results[0].anomaly_score, 50.0)
         self.assertLess(results[1].anomaly_score, 50.0)
 
+    def test_otrf_dataset_excludes_attacks_and_normalizes_fields(self):
+        from backend.ml.anomaly_detector import FEATURE_NAMES, parse_otrf_event
+
+        parsed = parse_otrf_event(
+            {
+                "EventID": 4625,
+                "EventType": "AUDIT_FAILURE",
+                "@timestamp": "2020-09-04T20:09:40.845Z",
+                "Image": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                "SourceAddress": "185.220.101.34",
+            },
+            "otrf-test-1",
+        )
+        self.assertEqual(parsed["action"], "login_failed")
+        self.assertEqual(parsed["status"], "failed")
+        self.assertEqual(parsed["process_name"], "powershell.exe")
+        self.assertEqual(parsed["source_ip"], "185.220.101.34")
+
+        detector = IsolationForestAnomalyDetector()
+        matrix, source = detector._base_training_matrix()
+        self.assertIn("benign_otrf_logs", source)
+        burst_idx = FEATURE_NAMES.index("batch_burst_count")
+        self.assertLessEqual(float(matrix[:, burst_idx].max()), 3.0)
+
 
 if __name__ == "__main__":
     unittest.main()

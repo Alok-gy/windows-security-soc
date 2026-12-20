@@ -48,6 +48,12 @@ SENSITIVE_PROCESSES = {
     "mshta.exe",
     "bitsadmin",
     "bitsadmin.exe",
+    "wscript",
+    "wscript.exe",
+    "cscript",
+    "cscript.exe",
+    "sharpview",
+    "sharpview.exe",
 }
 
 SENSITIVE_ACTIONS = {
@@ -195,6 +201,12 @@ def _default_normal_training_matrix() -> np.ndarray:
     for _ in range(200):
         hour = float(rng.choice([6, 7, 19, 20, 21]))
         rows.append([hour, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    # Rare (~1%) single-indicator background variance so every IsolationForest tree observes [0, 1] bounds
+    for col in (2, 3, 4, 5):
+        for _ in range(20):
+            row = [float(rng.integers(8, 19)), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+            row[col] = 1.0
+            rows.append(row)
     return np.array(rows, dtype=float)
 
 
@@ -228,7 +240,22 @@ def _decision_to_score(decision_value: float) -> float:
     return round(max(0.0, min(100.0, prob * 100.0)), 2)
 
 
-def _score_to_severity(score: float) -> str:
+def _score_to_severity(score: float, features: dict[str, float] | None = None) -> str:
+    if features is not None:
+        has_proc = features.get("is_sensitive_process", 0.0) > 0
+        has_act = features.get("is_sensitive_action", 0.0) > 0
+        has_file = features.get("has_sensitive_file", 0.0) > 0
+        burst = features.get("batch_burst_count", 1.0)
+
+        # Keep single-event/low-context ML signals calibrated so they do not override rule severities
+        if not has_act and not has_proc and not has_file:
+            return "low"
+        if not has_file and burst <= 1.0:
+            return "low"
+        if has_file and not has_proc and burst <= 1.0:
+            return "medium"
+        if not has_act and not has_file:
+            return "medium" if score >= 73.5 else "low"
     if score >= 85.0:
         return "critical"
     if score >= 78.0:
@@ -236,6 +263,75 @@ def _score_to_severity(score: float) -> str:
     if score >= 73.5:
         return "medium"
     return "low"
+
+
+_OTRF_EVENT_ID_ACTIONS: dict[int, str] = {
+    1: "process_created",
+    3: "network_connection",
+    11: "file_created",
+    1102: "audit_log_cleared",
+    4624: "login_success",
+    4625: "login_failed",
+    4663: "file_accessed",
+    4688: "process_created",
+    4697: "service_installed",
+    4698: "scheduled_task_created",
+    4720: "account_created",
+    4740: "account_locked",
+    5156: "network_connection",
+    5158: "network_bind",
+    7045: "service_installed",
+}
+
+
+def parse_otrf_event(raw: dict[str, Any], event_id: str) -> dict[str, Any]:
+    """Normalize a raw OTRF Windows Security/Sysmon JSON record into the SIEM event schema."""
+    image = str(raw.get("Image") or raw.get("NewProcessName") or raw.get("ProcessName") or raw.get("Application") or "")
+    process_name = image.replace("/", "\\").rsplit("\\", 1)[-1] if image else None
+    target_file = str(raw.get("TargetFilename") or raw.get("ImageLoaded") or "")
+    file_name = target_file or None
+
+    raw_event_code = raw.get("EventID")
+    try:
+        event_code = int(raw_event_code) if raw_event_code is not None else None
+    except (TypeError, ValueError):
+        event_code = None
+
+    event_type_str = str(raw.get("EventType") or "").strip().upper()
+    keywords = str(raw.get("Keywords") or "").lower()
+    is_failed = (
+        event_type_str == "AUDIT_FAILURE"
+        or event_code == 4625
+        or "audit failure" in keywords
+    )
+    status = "failed" if is_failed else "success"
+    action = _OTRF_EVENT_ID_ACTIONS.get(event_code) if event_code is not None else None
+    if not action:
+        action = str(raw.get("Channel") or f"event_{raw_event_code}" or "event")
+
+    source_ip = raw.get("SourceIp") or raw.get("IpAddress") or raw.get("SourceAddress")
+    if isinstance(source_ip, str) and source_ip.strip() in {"", "-", "::", "::1", "0.0.0.0"}:
+        source_ip = None
+
+    return {
+        "event_id": event_id,
+        "timestamp": raw.get("@timestamp") or raw.get("TimeCreated") or raw.get("EventTime"),
+        "action": action,
+        "status": status,
+        "username": raw.get("SubjectUserName") or raw.get("TargetUserName") or raw.get("User") or raw.get("Hostname"),
+        "source_ip": source_ip,
+        "process_name": process_name,
+        "file_name": file_name,
+    }
+
+
+def _compute_windowed_burst_counts(events: list[dict[str, Any]], window_size: int = 20) -> list[float]:
+    """Compute burst counts in realistic small event windows so large datasets match live batch scale."""
+    bursts: list[float] = []
+    for start in range(0, len(events), max(1, window_size)):
+        chunk = events[start : start + window_size]
+        bursts.extend(_compute_burst_counts(chunk))
+    return bursts
 
 
 class IsolationForestAnomalyDetector:
@@ -247,6 +343,7 @@ class IsolationForestAnomalyDetector:
         self.random_state = random_state
         self.model = IsolationForest(
             n_estimators=self.n_estimators,
+            max_samples=0.25,
             contamination=self.contamination,
             random_state=self.random_state,
         )
@@ -256,11 +353,12 @@ class IsolationForestAnomalyDetector:
         self.fit_default()
 
     def _base_training_matrix(self) -> tuple[np.ndarray, str]:
-        """Return real OTRF Windows log matrix if available, else synthetic baseline."""
+        """Build a clean normal baseline matrix from benign OTRF Windows logs + normal anchor."""
+        anchor = _default_normal_training_matrix()
         data_dir = Path(__file__).resolve().parent.parent.parent / "data"
         json_files = sorted(data_dir.glob("*.json")) if data_dir.exists() else []
         if json_files:
-            events: list[dict[str, Any]] = []
+            benign_events: list[dict[str, Any]] = []
             for json_path in json_files:
                 with json_path.open("r", encoding="utf-8") as handle:
                     for idx, line in enumerate(handle):
@@ -268,29 +366,27 @@ class IsolationForestAnomalyDetector:
                         if not line:
                             continue
                         raw = json.loads(line)
-                        image = raw.get("Image") or raw.get("NewProcessName") or raw.get("ProcessName") or ""
-                        target_file = raw.get("TargetFilename") or raw.get("ImageLoaded") or ""
-                        keywords = str(raw.get("Keywords") or "").lower()
-                        events.append(
-                            {
-                                "event_id": f"otrf-{json_path.stem}-{idx}",
-                                "timestamp": raw.get("@timestamp") or raw.get("TimeCreated"),
-                                "action": raw.get("Task") or raw.get("Channel") or f"event_{raw.get('EventID')}",
-                                "status": "failed" if "audit failure" in keywords else "success",
-                                "username": raw.get("SubjectUserName") or raw.get("User") or raw.get("Hostname"),
-                                "source_ip": raw.get("SourceIp") or raw.get("IpAddress"),
-                                "process_name": os.path.basename(image) if image else None,
-                                "file_name": os.path.basename(target_file) if target_file else None,
-                            }
-                        )
-            if events:
-                bursts = _compute_burst_counts(events)
-                matrix = np.array(
-                    [[extract_event_features(ev, b)[name] for name in FEATURE_NAMES] for ev, b in zip(events, bursts)],
+                        ev = parse_otrf_event(raw, f"otrf-{json_path.stem}-{idx}")
+                        # Exclude attack/suspicious telemetry from the normal baseline
+                        feat = extract_event_features(ev, burst_count=1.0)
+                        if (
+                            feat["is_failed"] == 0.0
+                            and feat["is_sensitive_process"] == 0.0
+                            and feat["is_sensitive_action"] == 0.0
+                            and feat["is_external_ip"] == 0.0
+                            and feat["has_sensitive_file"] == 0.0
+                        ):
+                            benign_events.append(ev)
+            if benign_events:
+                # Cap per-window burst counts to realistic live batch scale (<= 3)
+                bursts = [min(3.0, b) for b in _compute_windowed_burst_counts(benign_events, window_size=10)]
+                otrf_matrix = np.array(
+                    [[extract_event_features(ev, b)[name] for name in FEATURE_NAMES] for ev, b in zip(benign_events, bursts)],
                     dtype=float,
                 )
-                return matrix, f"otrf_real_windows_logs ({len(events)} events)"
-        return _default_normal_training_matrix(), "default_normal_baseline"
+                combined = np.vstack([anchor, otrf_matrix])
+                return combined, f"normal_baseline + benign_otrf_logs ({len(benign_events)} events)"
+        return anchor, "default_normal_baseline"
 
     def fit_default(self) -> dict[str, Any]:
         """Train IsolationForest on real OTRF Windows logs if available, else baseline."""
@@ -301,10 +397,19 @@ class IsolationForestAnomalyDetector:
         self.training_source = source
         return self.get_status()
 
-    def fit_from_events(self, events: Iterable[dict[str, Any]], include_default_baseline: bool = True) -> dict[str, Any]:
-        """Retrain IsolationForest using stored events (optionally anchored by real OTRF/baseline)."""
+    def fit_from_events(
+        self,
+        events: Iterable[dict[str, Any]],
+        include_default_baseline: bool = True,
+        export_csv_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Retrain IsolationForest using stored events (optionally anchored by benign baseline)."""
         event_list = list(events)
-        bursts = _compute_burst_counts(event_list) if event_list else []
+        bursts = (
+            [min(3.0, b) for b in _compute_windowed_burst_counts(event_list, window_size=10)]
+            if event_list
+            else []
+        )
         extracted = [
             [extract_event_features(ev, burst)[name] for name in FEATURE_NAMES]
             for ev, burst in zip(event_list, bursts)
@@ -325,11 +430,11 @@ class IsolationForestAnomalyDetector:
             if base_source
             else f"stored_events ({len(extracted)} events)"
         )
-        csv_path = Path(__file__).resolve().parent.parent.parent / "real_isolation_forest_training_data.csv"
-        with csv_path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
-            writer.writerow(FEATURE_NAMES)
-            writer.writerows(x_train.tolist())
+        if export_csv_path is not None:
+            with export_csv_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(FEATURE_NAMES)
+                writer.writerows(x_train.tolist())
         return self.get_status()
 
     def score_batch(self, events: Iterable[dict[str, Any]]) -> list[MLAnomalyResult]:
@@ -376,7 +481,7 @@ class IsolationForestAnomalyDetector:
                     is_anomaly=is_anomaly,
                     anomaly_score=score,
                     raw_decision_score=round(float(raw_score), 4),
-                    severity=_score_to_severity(score) if is_anomaly else "low",
+                    severity=_score_to_severity(score, feat) if is_anomaly else "low",
                     reasons=reasons,
                     features=feat,
                 )

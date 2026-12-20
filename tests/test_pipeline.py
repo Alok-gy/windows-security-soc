@@ -181,6 +181,41 @@ class TestPipelineOrchestrator(unittest.TestCase):
 
         self.assertGreaterEqual(len(seen_severities), 2)
 
+    def test_not_flagged_ip_never_escalates_to_critical_risk(self):
+        from backend.storage.demo_rules import seed_default_rules
+        from backend.threat_intel import ThreatIntelDispatcher
+        from backend.threat_intel.mock import MockProvider
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            orchestrator = PipelineOrchestrator(
+                db_path=f"{temp_dir}\\not_flagged_ip.db",
+                threat_intel_dispatcher=ThreatIntelDispatcher(providers=[MockProvider()]),
+            )
+            seed_default_rules(orchestrator)
+            orchestrator.report_store.set_meta("default_rules_seeded", "1")
+
+            for randomize in (True, False):
+                res = orchestrator.run_simulation(
+                    "malicious_ip",
+                    source_ip="8.8.8.8",
+                    randomize_severity=randomize,
+                )
+                self.assertEqual(res["incidents_count"], 1)
+                inc = res["incidents"][0]
+                self.assertEqual(inc["severity"], "low")
+                self.assertEqual(inc["risk"]["level"], "low")
+                self.assertLess(inc["risk"]["score"], 40.0)
+                self.assertEqual(inc["title"], "Unflagged IP Activity Check")
+
+            flagged_res = orchestrator.run_simulation(
+                "malicious_ip",
+                source_ip="185.220.101.34",
+                randomize_severity=False,
+            )
+            self.assertEqual(flagged_res["incidents_count"], 1)
+            self.assertEqual(flagged_res["incidents"][0]["severity"], "critical")
+            self.assertEqual(flagged_res["incidents"][0]["risk"]["level"], "critical")
+
 
 if __name__ == "__main__":
     unittest.main()

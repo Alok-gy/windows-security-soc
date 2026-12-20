@@ -2301,7 +2301,8 @@
     const btn = document.getElementById("ti-sim-ip-btn");
     if (btn) { btn.disabled = true; btn.textContent = "Simulating..."; }
     try {
-      const resp = await fetch(`/api/pipeline/simulate?scenario=malicious_ip&source_ip=${encodeURIComponent(ip)}`, { method: "POST" });
+      const scenarioForIp = window.__notFlaggedIPSet?.has(ip) ? "failed_logins" : "malicious_ip";
+      const resp = await fetch(`/api/pipeline/simulate?scenario=${encodeURIComponent(scenarioForIp)}&source_ip=${encodeURIComponent(ip)}`, { method: "POST" });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
       alert(
@@ -2335,6 +2336,10 @@
         const flaggedPool = poolIps.filter(entry => entry.category === "flagged");
         const cleanPool = poolIps.filter(entry => entry.category === "not_flagged");
         const watchlistIps = Array.isArray(items) ? items : [];
+        const watchlistSet = new Set(watchlistIps.map(entry => entry.ip));
+        window.__notFlaggedIPSet = new Set(
+          cleanPool.map(entry => entry.ip).filter(ip => !watchlistSet.has(ip))
+        );
         const poolFlaggedSet = new Set(flaggedPool.map(entry => entry.ip));
         const customWatchlist = watchlistIps.filter(entry => !poolFlaggedSet.has(entry.ip));
 

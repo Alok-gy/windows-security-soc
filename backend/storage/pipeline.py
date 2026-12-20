@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
 from backend.baseline import BaselineEngine, BaselineRuleStore
+from backend.collector.ip_pool import FLAGGED_IPS
 from backend.collector.simulator import generate_mixed_ip_batch, generate_scenario
 from backend.collector.windows_event_collector import CollectorConfig, WindowsEventCollector
 from backend.correlation import CorrelationEngine, CorrelationSignal, IncidentStore
@@ -471,6 +472,7 @@ class PipelineOrchestrator:
         *,
         severity_override: str | None = None,
         randomize_risk_by_severity: bool = False,
+        explicit_not_flagged_ip: str | None = None,
     ) -> dict[str, Any]:
         """Normalize, evaluate, correlate, score, enrich, and investigate events."""
         if self.report_store.get_meta("default_rules_seeded") != "1":
@@ -591,22 +593,7 @@ class PipelineOrchestrator:
         processed_incidents: list[dict[str, Any]] = []
 
         for incident in incidents:
-            if severity_override == "random":
-                incident.severity = random.choice(VALID_ATTACK_SEVERITIES)
-            elif isinstance(severity_override, str) and severity_override.strip().lower() in VALID_ATTACK_SEVERITIES:
-                incident.severity = severity_override.strip().lower()
-
-            incident_id = self.incident_store.save(incident)
-
-            # 5. Risk Scoring
-            scored = self.scoring_engine.score_incident(
-                incident,
-                incident_id=incident_id,
-                randomize_by_severity=randomize_risk_by_severity,
-            )
-            self.score_store.save(incident_id, scored)
-
-            # 6. Extract IOCs and query Threat Intelligence
+            # Extract IOCs and query Threat Intelligence before finalizing severity/scoring
             iocs = extract_iocs(incident.timeline)
             ti_results = self.ti_dispatcher.enrich_iocs(iocs)
             ti_data = [
@@ -622,6 +609,36 @@ class PipelineOrchestrator:
                 for r in ti_results
             ]
             ti_analysis = analyze_threat_intel(ti_data)
+
+            confirmed_malicious = set(ti_analysis.get("confirmed_malicious_ip_addresses") or [])
+            is_unflagged_explicit_ip = bool(
+                explicit_not_flagged_ip
+                and ti_analysis.get("malicious_response_count", 0) == 0
+                and explicit_not_flagged_ip not in confirmed_malicious
+            )
+
+            if is_unflagged_explicit_ip:
+                incident.severity = "low"
+            elif severity_override == "random":
+                incident.severity = random.choice(VALID_ATTACK_SEVERITIES)
+            elif isinstance(severity_override, str) and severity_override.strip().lower() in VALID_ATTACK_SEVERITIES:
+                incident.severity = severity_override.strip().lower()
+
+            incident_id = self.incident_store.save(incident)
+
+            # 5. Risk Scoring
+            scored = self.scoring_engine.score_incident(
+                incident,
+                incident_id=incident_id,
+                randomize_by_severity=randomize_risk_by_severity,
+            )
+            if is_unflagged_explicit_ip and scored.risk.level != "low":
+                scored = self.scoring_engine.score_incident(
+                    incident,
+                    incident_id=incident_id,
+                    randomize_by_severity=True,
+                )
+            self.score_store.save(incident_id, scored)
 
             # 7. LLM AI Investigation
             context = {
@@ -762,11 +779,16 @@ class PipelineOrchestrator:
         if clean_sev is not None and clean_sev not in VALID_ATTACK_SEVERITIES:
             raise ValueError(f"severity must be one of {', '.join(VALID_ATTACK_SEVERITIES)}")
         severity_override = clean_sev if clean_sev is not None else ("random" if randomize_severity else None)
+        is_flagged_source = bool(
+            clean_ip and (clean_ip in FLAGGED_IPS or clean_ip in self.suspicious_ip_store.ip_set())
+        )
+        explicit_not_flagged_ip = clean_ip if (clean_ip and not is_flagged_source and clean_sev is None) else None
         result = self.process_raw_events(
             raw_events,
             include_history=False,
             severity_override=severity_override,
             randomize_risk_by_severity=bool(severity_override is not None),
+            explicit_not_flagged_ip=explicit_not_flagged_ip,
         )
         result["scenario"] = scenario_name
 
@@ -774,12 +796,22 @@ class PipelineOrchestrator:
         if scenario_name in SCENARIO_TITLES:
             expected_title = SCENARIO_TITLES[scenario_name]
             for incident in result.get("incidents", []):
-                if incident.get("title") and incident["title"] != expected_title:
-                    incident["title"] = expected_title
-                    incident["incident"]["title"] = expected_title
+                title_for_incident = (
+                    "Unflagged IP Activity Check"
+                    if (
+                        scenario_name == "malicious_ip"
+                        and explicit_not_flagged_ip
+                        and incident.get("severity") == "low"
+                        and explicit_not_flagged_ip not in (incident.get("confirmed_malicious_ip_addresses") or [])
+                    )
+                    else expected_title
+                )
+                if incident.get("title") and incident["title"] != title_for_incident:
+                    incident["title"] = title_for_incident
+                    incident["incident"]["title"] = title_for_incident
                     inc_id = incident.get("incident_id") or incident.get("id")
                     if inc_id is not None:
-                        self.incident_store.update_title(int(inc_id), expected_title)
+                        self.incident_store.update_title(int(inc_id), title_for_incident)
 
         return result
 

@@ -1,0 +1,1567 @@
+\documentclass[12pt,a4paper]{report}
+
+% --- Page Size & Margins (University Guidelines Page 2) ---
+\usepackage[a4paper,left=1.25in,right=1.0in,top=1.0in,bottom=1.0in]{geometry}
+
+% --- Font: Times New Roman ---
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+% --- Line Spacing: 1.5 ---
+\usepackage{setspace}
+\onehalfspacing
+
+% --- Headings: 22pt Chapter, 16pt Section, 14pt Subsection (Bold, Left Aligned) ---
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\fontsize{22}{26}\bfseries\raggedright}
+  {\chaptertitlename\ \thechapter}{10pt}{\fontsize{22}{26}\bfseries\raggedright}
+\titlespacing*{\chapter}{0pt}{-12pt}{16pt}
+
+\titleformat{\section}
+  {\normalfont\fontsize{16}{20}\bfseries\raggedright}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\fontsize{14}{18}\bfseries\raggedright}{\thesubsection}{0.8em}{}
+
+% --- Page Numbering: Normal 12pt Times New Roman Centered ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\fontsize{12}{14}\selectfont\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\fontsize{12}{14}\selectfont\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+% --- Tables, Math, Code, Colors & TikZ ---
+\usepackage{graphicx}
+\usepackage{flafter}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, calc}
+\usepackage{etoolbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+
+% Allow clean line-wrapping inside narrow table cells containing snake_case identifiers
+\AtBeginEnvironment{tabularx}{\sloppy\raggedright}
+\AtBeginEnvironment{longtable}{\sloppy\raggedright}
+\let\origunderscore\_
+\renewcommand{\_}{\origunderscore\hspace{0pt}}
+
+\definecolor{navyborder}{HTML}{1E3A5F}
+\definecolor{greenborder}{HTML}{137333}
+\definecolor{redborder}{HTML}{A50E0E}
+\definecolor{purpleborder}{HTML}{681DA8}
+\definecolor{amberborder}{HTML}{8A6D1B}
+\definecolor{boxblue}{HTML}{E8F0FE}
+\definecolor{boxgreen}{HTML}{E6F4EA}
+\definecolor{boxred}{HTML}{FCE8E6}
+\definecolor{boxpurple}{HTML}{F3E8FD}
+\definecolor{boxamber}{HTML}{FEF7E0}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8},
+  columns=fullflexible,
+  keepspaces=true
+}
+
+\begin{document}
+
+
+% ==============================================================================
+% FRONT MATTER (Roman Numerals)
+% ==============================================================================
+\pagenumbering{roman}
+
+% --- TITLE PAGE ---
+\begin{titlepage}
+  \centering
+  \vspace*{0.2cm}
+  \IfFileExists{university_logo.png}{%
+    \includegraphics[height=2.4cm]{university_logo.png}\par\vspace{0.35cm}%
+  }{%
+    \fbox{\parbox[c][2.0cm][c]{3.4cm}{\centering\small\textbf{[University Logo]}}}\par\vspace{0.35cm}%
+  }
+  {\fontsize{14}{18}\bfseries A MINI PROJECT REPORT ON \par}
+  \vspace{0.6cm}
+  {\fontsize{22}{28}\bfseries Windows-Based Configurable Security Monitoring and AI-Assisted Threat Analysis System \par}
+  \vspace{0.4cm}
+  {\large \textit{(Hybrid AI-Driven Windows Security Monitoring, Anomaly Detection, and Automated SOAR Response System)} \par}
+  \vspace{1.2cm}
+  {\large Submitted in partial fulfillment of the requirements for the award of the degree of \par}
+  \vspace{0.3cm}
+  {\fontsize{14}{18}\bfseries BACHELOR OF TECHNOLOGY \par}
+  {\large \textbf{in} \par}
+  {\fontsize{14}{18}\bfseries COMPUTER SCIENCE \& ENGINEERING \par}
+  \vspace{1.3cm}
+  {\large \textbf{Submitted By:} \par}
+  \vspace{0.25cm}
+  {\fontsize{13}{16}\bfseries Alok Kumar \par}
+  {\normalsize University Roll No.: [Roll Number] \par}
+  \vspace{1.1cm}
+  {\large \textbf{Under the Supervision and Guidance of:} \par}
+  \vspace{0.25cm}
+  {\fontsize{13}{16}\bfseries Prof. [Guide Name] \par}
+  {\normalsize Department of Computer Science \& Engineering \par}
+  \vfill
+  {\fontsize{13}{16}\bfseries DEPARTMENT OF COMPUTER SCIENCE \& ENGINEERING \par}
+  {\large \textbf{[College / University Name]} \par}
+  {\normalsize Academic Year: 2026--2027 (December 2026) \par}
+\end{titlepage}
+\pagenumbering{roman}
+
+% --- CERTIFICATE ---
+\chapter*{CERTIFICATE}
+\addcontentsline{toc}{chapter}{CERTIFICATE}
+This is to certify that the mini project report entitled \textbf{``Windows-Based Configurable Security Monitoring and AI-Assisted Threat Analysis System''} submitted by \textbf{Alok Kumar} (Roll No.: [Roll Number]) to the Department of Computer Science \& Engineering, [College / University Name], in partial fulfillment of the requirements for the degree of \textbf{Bachelor of Technology in Computer Science \& Engineering} is a bonafide record of the original technical work carried out under my supervision and guidance during the academic year 2026--2027.
+
+The architecture, source code, experimental evaluations, machine learning cross-validation results, and Security Orchestration, Automation, and Response (SOAR) workflows documented in this report have been verified and have not been submitted elsewhere for the award of any other degree or diploma.
+
+\vspace{3.2cm}
+\noindent
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lr@{}}
+\rule{5.5cm}{0.4pt} & \rule{5.5cm}{0.4pt} \\
+\textbf{Prof. [Guide Name]} & \textbf{Prof. [HOD Name]} \\
+Project Supervisor \& Mentor & Head of Department \\
+Dept. of CSE & Dept. of CSE \\
+\end{tabular*}
+
+\vspace{2.2cm}
+\begin{center}
+\rule{5.5cm}{0.4pt} \\
+\textbf{External Examiner} \\
+Date: \rule{3.5cm}{0.4pt}
+\end{center}
+\clearpage
+
+% --- ACKNOWLEDGEMENTS ---
+\chapter*{ACKNOWLEDGEMENTS}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGEMENTS}
+I take this opportunity to express my profound gratitude to my project supervisor, \textbf{Prof. [Guide Name]}, for their invaluable guidance, constructive technical critiques, and continuous encouragement throughout every phase of designing and validating this Security Operations Center (SOC) prototype. Their insistence on empirical reproducibility, rigorous security hardening, and clean software engineering shaped both the implementation and this documentation.
+
+I extend my sincere thanks to \textbf{Prof. [HOD Name]}, Head of the Department of Computer Science \& Engineering, and all faculty members of [College / University Name] for providing the academic foundation, laboratory infrastructure, and review feedback necessary to complete this mini project.
+
+I also gratefully acknowledge the open-source cybersecurity and Python communities---specifically the Open Threat Research Forge (OTRF) Security Datasets project for publishing realistic Windows Sysmon and Security attack telemetry used to evaluate our Isolation Forest model, as well as the maintainers of FastAPI, scikit-learn, pywin32, VirusTotal, AbuseIPDB, and AlienVault OTX for enabling standards-based security research. Finally, I thank my peers and family for their patience and encouragement during intensive debugging and testing cycles.
+
+\vspace{1.2cm}
+\begin{flushright}
+\textbf{Alok Kumar} \\
+Department of Computer Science \& Engineering \\
+December 2026
+\end{flushright}
+\clearpage
+
+% --- TABLE OF CONTENTS, LIST OF FIGURES, LIST OF TABLES ---
+\tableofcontents
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\clearpage
+
+% --- LIST OF ABBREVIATIONS ---
+\chapter*{LIST OF ABBREVIATIONS}
+\addcontentsline{toc}{chapter}{LIST OF ABBREVIATIONS}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Full Technical Expansion} \\
+\midrule
+\textbf{AI / LLM} & Artificial Intelligence / Large Language Model \\
+\textbf{API} & Application Programming Interface (REST / HTTP+JSON) \\
+\textbf{ATT\&CK} & Adversarial Tactics, Techniques, and Common Knowledge (MITRE) \\
+\textbf{CORS} & Cross-Origin Resource Sharing \\
+\textbf{CTI / TI} & Cyber Threat Intelligence / Threat Intelligence \\
+\textbf{CV} & Cross-Validation (Leave-One-File-Out / LOFO) \\
+\textbf{DFD} & Data Flow Diagram (Level 0, Level 1, Level 2) \\
+\textbf{E-R} & Entity-Relationship (Relational Database Model) \\
+\textbf{FN / FP} & False Negative / False Positive \\
+\textbf{FPR} & False-Positive Rate (\texttt{FP / (FP + TN)}) \\
+\textbf{GUI / SPA} & Graphical User Interface / Single-Page Application \\
+\textbf{HMAC} & Hash-Based Message Authentication Code (SHA-256) \\
+\textbf{IOC} & Indicator of Compromise (IP, Domain, URL, File Hash) \\
+\textbf{LotL} & Living-off-the-Land (Abuse of Legitimate OS Binaries) \\
+\textbf{ML} & Machine Learning (Unsupervised \texttt{IsolationForest}) \\
+\textbf{MTTR} & Mean Time to Respond \\
+\textbf{OTRF} & Open Threat Research Forge (Security Datasets Project) \\
+\textbf{OTX} & AlienVault Open Threat Exchange \\
+\textbf{RBAC} & Role-Based Access Control \\
+\textbf{RFC} & Request for Comments (e.g., RFC 1918 Private IPv4, RFC 5737 Test-Net) \\
+\textbf{SID} & Windows Security Identifier \\
+\textbf{SIEM} & Security Information and Event Management \\
+\textbf{SOAR} & Security Orchestration, Automation, and Response \\
+\textbf{SRS} & Software Requirements Specifications \\
+\textbf{TN / TP} & True Negative / True Positive \\
+\textbf{UML} & Unified Modeling Language \\
+\textbf{UTC} & Coordinated Universal Time (ISO-8601 Timestamps) \\
+\textbf{VT} & VirusTotal (v3 Reputation API) \\
+\textbf{XSS} & Cross-Site Scripting \\
+\bottomrule
+\end{tabularx}
+\clearpage
+
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+Windows endpoints generate high-volume audit telemetry across separate \texttt{Security}, \texttt{System}, and \texttt{Application} channels, yet native tools like the Windows Event Viewer present isolated numeric identifiers, Security Identifiers (SIDs), and unlabeled string arrays without cross-event correlation or threat reputation context. Conversely, commercial Security Information and Event Management (SIEM) platforms demand distributed infrastructure, specialized query languages, and licensing budgets impractical for academic laboratories, junior analysts, and small organizations.
+
+This project implements a lightweight \textbf{Windows-Based Configurable Security Monitoring and AI-Assisted Threat Analysis System} using Python 3.13, FastAPI, SQLite, \texttt{pywin32}, and \texttt{scikit-learn}. The platform unifies live Win32 log polling and safe synthetic attack simulation with schema normalization, three-layer detection (configurable \texttt{AND}/\texttt{OR} rules, behavioral baselines, and a 7-feature \texttt{IsolationForest} model), 30-minute incident correlation, deterministic \texttt{0--100} risk scoring, MITRE ATT\&CK mapping, Threat Intelligence enrichment (VirusTotal, AbuseIPDB, AlienVault OTX, and a local watchlist), prompt-guarded five-step AI investigation with offline fallback, and human-approved SOAR containment. Leave-One-File-Out cross-validation over 4,839 unseen real Windows attack events from four OTRF datasets achieved a recall of \textbf{1.000}, precision of \textbf{0.884}, F1-score of \textbf{0.938}, and false-positive rate of \textbf{0.049}, alongside \textbf{104/104} passing automated tests across all 19 modules.
+
+\textbf{Keywords:} Windows Event Logs, Endpoint SIEM, Isolation Forest, Behavioral Baselines, Cyber Threat Intelligence, MITRE ATT\&CK, Prompt-Injection Hardening, Human-in-the-Loop SOAR.
+
+\clearpage
+\pagenumbering{arabic}
+\chapter{INTRODUCTION}
+
+\section{Background and Motivation}
+
+Modern academic and enterprise environments rely heavily on Microsoft Windows workstations, making them prime targets for credential brute-forcing, lateral movement, privilege escalation, data exfiltration, and ransomware. Contemporary adversaries frequently employ ``Living-off-the-Land'' (LotL) techniques that repurpose signed administrative utilities---such as \texttt{powershell.exe}, \texttt{cmd.exe}, \texttt{certutil.exe}, \texttt{wmic.exe}, Scheduled Tasks, and Windows Services---rather than dropping binary malware. Because these binaries are native to Windows, signature-only antivirus tools often allow their execution unless telemetry is evaluated in behavioral and temporal context.
+
+Windows records security activity across native Event Log channels (\texttt{Security}, \texttt{System}, and \texttt{Application}), yet raw logs impose severe operational friction. Routine informational records drown out critical attack traces, while the Windows Event Viewer inspects isolated events without correlation, historical baselining, or external IP reputation context. Enterprise SIEM/SOAR platforms such as Splunk, Microsoft Sentinel, and IBM QRadar resolve this at scale, but require multi-node infrastructure, steep licensing fees, and proprietary query skills (SPL or KQL). University cybersecurity laboratories, students, and small IT teams therefore need a transparent, single-host prototype that demonstrates the full SOC lifecycle safely.
+
+\section{Objectives}
+
+This project builds and validates a lightweight, configurable Windows Security Monitoring and AI-Assisted Threat Analysis SOC prototype around seven core engineering objectives:
+
+\begin{itemize}
+  \item \textbf{Dual-Mode Ingestion:} Poll live Windows Event Logs via \texttt{pywin32} with persistent record cursors to avoid duplicates, alongside nine host-safe synthetic attack scenarios and a 150-IP mixed public pool for controlled demonstrations.
+  \item \textbf{Unified Normalization \& Persistence:} Convert cryptic Win32 positional records and synthetic JSON telemetry into a canonical schema stored in indexed SQLite (\texttt{events.db}).
+  \item \textbf{Three-Layer Hybrid Detection:} Combine GUI-configurable \texttt{AND}/\texttt{OR} detection rules, rolling behavioral baselines, and an unsupervised \texttt{IsolationForest} ML detector.
+  \item \textbf{Correlation, Scoring \& ATT\&CK Mapping:} Merge overlapping signals within a 30-minute window into deduplicated incidents, compute transparent \texttt{0--100} risk scores, and map incidents to MITRE ATT\&CK techniques.
+  \item \textbf{Conservative IOC Enrichment:} Dispatch only globally routable public indicators to VirusTotal, AbuseIPDB, OTX, and a local watchlist without fabricating verdicts when providers are offline.
+  \item \textbf{Evidence-Grounded AI Investigation:} Generate structured five-step investigation reports hardened against log-borne prompt injection, with deterministic offline fallback.
+  \item \textbf{Human-in-the-Loop SOAR:} Require analyst approval before executing IP blocklist or asset quarantine playbooks, backed by rollback, forensic HTML/JSON export, and feedback-driven ML retraining.
+\end{itemize}
+
+\section{Problem Specification}
+
+Raw Windows Event Log records collected via \texttt{win32evtlog} expose qualifier-masked numeric Event IDs and an unlabeled positional array (\texttt{StringInserts}) rather than named JSON keys. For example, a raw failed logon (Event ID \texttt{4625}) emits twenty-one unannotated strings:
+
+\begin{lstlisting}
+{"event_id": 4625, "record_number": 10421, "channel": "Security",
+ "computer_name": "DESKTOP-LAB01",
+ "strings": ["S-1-0-0", "-", "-", "0x0", "S-1-0-0", "BADUSER", "WORKGROUP",
+   "0xc000006d", "%%2313", "0xc000006a", "3", "NtLmSsp ", "NTLM", "-",
+   "-", "-", "0", "0x0", "-", "203.0.113.150", "51244"]}
+\end{lstlisting}
+
+Without domain mappings showing that 0-based index \texttt{5} holds the target username (\texttt{BADUSER}) and 0-based index \texttt{19} holds the source IP (\texttt{203.0.113.150})---whereas live Windows Event ID \texttt{4624} templates place \texttt{IpAddress} at 0-based index \texttt{18} (while \texttt{WINDOWS\_EVENT\_MAPPINGS} currently reads index \texttt{17}, an off-by-one discrepancy on raw Win32 \texttt{4624} inserts) and Event ID \texttt{4688} places the process path at index \texttt{5}---analysts cannot parse telemetry rapidly. Passing this raw record through \texttt{normalize\_event()} yields the structured record consumed across all downstream analytics:
+
+\begin{lstlisting}
+{"event_id": "4625:10421", "timestamp": "2026-12-12T14:10:05+00:00",
+ "event_type": "Authentication", "username": "BADUSER",
+ "source_ip": "203.0.113.150", "action": "login_failed",
+ "status": "failed", "hostname": "DESKTOP-LAB01", "process_name": null}
+\end{lstlisting}
+
+Furthermore, native viewers cannot recognize that five \texttt{4625} failures followed by a \texttt{4624} success and a \texttt{4688} invocation of \texttt{powershell.exe} from an external Tor relay form a single Living-off-the-Land compromise chain (\texttt{T1110} $\rightarrow$ \texttt{T1078} $\rightarrow$ \texttt{T1059.001}). Existing lightweight scripts also struggle along three dimensions: single-layer threshold brittleness, forwarding private/documentation IPs to external Threat Intel APIs, and passing unsanitized log strings directly into LLM prompts. Table~\ref{tab:siem_comp} contrasts enterprise SIEM suites against our prototype.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Comparison of Heavy Enterprise SIEM Platforms vs. Proposed Lightweight Windows SOC}
+  \label{tab:siem_comp}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Dimension} & \textbf{Heavy Enterprise SIEM (Splunk / Sentinel / QRadar)} & \textbf{Proposed Lightweight Windows SOC Prototype} \\
+    \midrule
+    \textbf{Deployment Scope} & Distributed clusters across thousands of servers, firewalls, and cloud tenants & Self-contained single Windows endpoint / lab workstation \\
+    \textbf{Infrastructure Footprint} & Multi-server indexers, message brokers (Kafka), dedicated TIP and SOAR nodes & Single Python 3.13 + FastAPI process backed by indexed SQLite (\texttt{events.db}) \\
+    \textbf{Setup \& Licensing Cost} & Days to weeks of engineering; \$10,000--\$100,000+ annual licensing & Under 5 minutes to deploy; 100\% open-source stack with optional free-tier APIs \\
+    \textbf{Detection Authoring} & Requires specialized query languages (SPL, KQL, AQL) & GUI Rule \& Baseline builders + Isolation Forest ML + local watchlist \\
+    \textbf{Investigation \& Response} & Manual Tier-1/2 triage or external ticketing/SOAR integration & Built-in 5-step AI explanation (with offline fallback) + human-approved SOAR \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Methodology and Report Organization}
+
+The system processes telemetry sequentially across nine modular stages coordinated by \texttt{PipelineOrchestrator} (Figure~\ref{fig:pipeline}): (1) event collection or simulation, (2) schema normalization, (3) indexed SQLite persistence, (4) parallel evaluation via Detection Rules, Behavioral Baselines, and Isolation Forest ML, (5) 30-minute evidence-overlap correlation, (6) deterministic \texttt{0--100} risk scoring and MITRE ATT\&CK tagging, (7) public IOC extraction and Threat Intelligence lookup, (8) prompt-guarded five-step AI investigation (with offline synthesis), and (9) analyst triage, classification, forensic export, and human-approved SOAR containment.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    box/.style={rectangle, rounded corners=4pt, draw=navyborder, fill=boxblue, text width=3.1cm, minimum height=1.15cm, align=center, font=\footnotesize},
+    gbox/.style={box, draw=greenborder, fill=boxgreen},
+    rbox/.style={box, draw=redborder, fill=boxred},
+    pbox/.style={box, draw=purpleborder, fill=boxpurple},
+    ybox/.style={box, draw=amberborder, fill=boxamber},
+    arr/.style={-{Stealth[length=2mm]}, thick, draw=black!80}
+  ]
+    \node[box]  (s1) at (0, 3.2)   {\textbf{1. Event Sources}\\Win32 Logs / 9 Simulators};
+    \node[box]  (s2) at (4.1, 3.2) {\textbf{2. Normalization}\\\texttt{WINDOWS\_EVENT\_MAPPINGS}};
+    \node[ybox] (s3) at (8.2, 3.2) {\textbf{3. SQLite Store}\\\texttt{events.db} (\texttt{events})};
+
+    \node[gbox] (s4a) at (12.6, 4.3) {\textbf{4a. Detection Rules}\\9 Seeded AND/OR Rules};
+    \node[gbox] (s4b) at (12.6, 2.8) {\textbf{4b. Baseline Engine}\\5 Behavioral Thresholds};
+    \node[gbox] (s4c) at (12.6, 1.3) {\textbf{4c. Isolation Forest}\\7-Feature ML Anomaly};
+
+    \node[rbox] (s5) at (8.2, 1.3) {\textbf{5. Correlation Engine}\\30m Window + Overlap};
+    \node[rbox] (s6) at (4.1, 1.3) {\textbf{6. Risk Score \& MITRE}\\0--100 + \texttt{T1110--T1036}};
+    \node[pbox] (s7) at (0, 1.3)   {\textbf{7. IOC \& Threat Intel}\\VT / AbuseIPDB / OTX / WL};
+
+    \node[pbox, text width=4.8cm] (s8) at (3.2, -0.5) {\textbf{8. 5-Step AI Investigator}\\DeepSeek / Gemini + Offline Fallback};
+    \node[box,  text width=5.0cm] (s9) at (9.6, -0.5) {\textbf{9. SOC Dashboard \& SOAR}\\Human Approval $\rightarrow$ Blocklist / Quarantine};
+
+    % Orthogonal bus routing to prevent diagonal crossings
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3.east) -- ++(0.45,0) |- (s4a.west);
+    \draw[arr] (s3.east) -- ++(0.45,0) |- (s4b.west);
+    \draw[arr] (s3.east) -- ++(0.45,0) |- (s4c.west);
+
+    \draw[arr] (s4a.west) -- ++(-0.45,0) |- ([yshift=0.22cm]s5.east);
+    \draw[arr] (s4b.west) -- ++(-0.45,0) |- (s5.east);
+    \draw[arr] (s4c.west) -- ([yshift=-0.22cm]s5.east);
+
+    \draw[arr] (s5) -- (s6);
+    \draw[arr] (s6) -- (s7);
+    \draw[arr] (s7.south) |- (s8.west);
+    \draw[arr] (s8) -- (s9);
+  \end{tikzpicture}%
+  }
+  \caption{End-to-End 9-Stage Windows SOC Security Monitoring and AI Analysis Pipeline.}
+  \label{fig:pipeline}
+\end{figure}
+
+Scoped to single-host monitoring and safe educational replay, the remaining chapters proceed cleanly from foundations to validation: \textbf{Chapter 2} reviews academic and NIST literature; \textbf{Chapter 3} details planning, risks, and the 10-week Gantt chart; \textbf{Chapter 4} specifies SRS, functional engines, UI/API design, UML/E-R/DFD diagrams, data dictionary, and testing/deployment architecture; \textbf{Chapter 5} examines implementation challenges and security hardening; \textbf{Chapter 6} presents live experimental metrics; \textbf{Chapter 7} concludes with future extensions; and \textbf{Chapter 8} lists IEEE references.
+
+\chapter{LITERATURE SURVEY}
+
+\section{Evolution of SIEM Systems and Windows Telemetry Standards}
+
+Security Information and Event Management (SIEM) platforms centralize heterogeneous telemetry into an analytical plane, yet Bhatt, Manadhata, and Zomlot [1] observed that raw correlation pipelines overwhelm Tier-1 analysts with unprioritized alerts unless paired with contextual asset and threat metadata. Foundational NIST guidelines reinforce disciplined log architecture: NIST SP 800-92 [8] mandates consistent timestamp normalization and separation of raw capture from analytical parsing, while NIST SP 800-61 Rev. 2 [9] structures incident handling across Preparation, Detection and Analysis, Containment/Eradication/Recovery, and Post-Incident Activity.
+
+On Microsoft Windows hosts, native auditing [11] spans \texttt{Security}, \texttt{System}, and \texttt{Application} channels. Public adversary telemetry curated by the Open Threat Research Forge (OTRF) [13]---capturing Empire VBS launchers, PowerShell HTTP listeners, and SharpView domain enumeration---demonstrates that realistic intrusions weave across multiple logon (\texttt{4624}/\texttt{4625}) and process creation (\texttt{4688}) records, requiring automated correlation to reconstruct full attack chains.
+
+\section{Signature Rules, Behavioral Baselines, and ATT\&CK Mapping}
+
+Deterministic rule engines deliver auditable, low-false-positive detection on known attack patterns, while frameworks like MITRE ATT\&CK [12] map isolated alerts onto adversarial tactics (such as Credential Access, Execution, Command and Control, and Impact) so analysts recognize intrusion progression. However, maintaining complex YAML rule repositories (such as Sigma or YARA-L) creates configuration overhead and still misses novel command variations. Behavioral baseline engines complement static signatures by tracking rolling statistical boundaries---failed logon rates, process bursts, executable launches, and off-hours access---though single-metric thresholds still cannot capture multivariate feature anomalies.
+
+\section{Unsupervised Machine Learning for Log Anomaly Detection}
+
+To detect unknown anomalies without labeled attack corpora, deep sequence models such as \textit{DeepLog} (Du et al. [3]) apply LSTM networks over log-key sequences, but incur heavy training overhead and produce opaque latent states unsuitable for lightweight workstations or junior analyst explanation. Conversely, Liu, Ting, and Zhou [2] introduced \textbf{Isolation Forest}, exploiting the principle that anomalies are few and distinct and therefore require fewer random recursive splits to isolate in binary \texttt{iTrees}. Given path length \texttt{h(x)} and average unsuccessful Binary Search Tree path length \texttt{c(n)}, the anomaly score is:
+
+\[ s(x, n) = 2^{-\frac{E(h(x))}{c(n)}}, \quad \text{where } c(n) = 2H(n - 1) - \frac{2(n - 1)}{n} \]
+
+Here \texttt{H(i) \textasciitilde{}= ln(i) + 0.5772156649}; shorter paths (\texttt{E(h(x)) -> 0}) yield \texttt{s -> 1}. Unlike quadratic distance methods such as Local Outlier Factor (LOF) or One-Class SVM (\textit{O}(\textit{n}\textsuperscript{2})--\textit{O}(\textit{n}\textsuperscript{3})), Isolation Forest scales linearly at $O(t \psi \log \psi)$ training and $O(N t \log \psi)$ inference. Subsampling $\psi$ = 256 per tree across \texttt{n\_estimators = 100} trees caps depth at $\lceil\log_2(\psi)\rceil$ = 8, mitigating swamping and masking while delivering sub-millisecond CPU inference in \texttt{scikit-learn} [10].
+
+\section{Cyber Threat Intelligence (CTI) and Verdict Integrity}
+
+While endpoint logs show host activity, Cyber Threat Intelligence (CTI) establishes external adversary reputation via feeds such as VirusTotal [15], AbuseIPDB [16], and AlienVault OTX [17]. Wagner et al. [5] identified indicator staleness, trust calibration, and false-positive amplification as core operational hurdles. Crucially, automated pipelines must filter non-routable RFC 1918/loopback/RFC 5737 ranges prior to lookup and avoid ``negative-inference bias'' by never coercing API timeouts or missing keys into clean or malicious verdicts.
+
+\section{LLMs and Human-in-the-Loop SOAR Governance}
+
+Security Orchestration, Automation, and Response (SOAR) platforms compress response latency via codified playbooks, yet Islam, Babar, and Nepal [4] cautioned that autonomous containment risks self-inflicted outages (such as blocking critical resolvers or admin accounts) unless gated by human approval. Recent surveys on LLMs in SOCs by Habibzadeh, Feyzi, and Atani [6] and empirical human-AI studies by Singh et al. [7] further establish that analysts benefit most from structured, evidence-linked explanations accompanied by explicit uncertainty notes, protected against indirect prompt injection embedded inside untrusted log strings. Figure~\ref{fig:taxonomy} illustrates how these five paradigms converge in our architecture.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    root/.style={rectangle, rounded corners=5pt, fill=navyborder, text=white, text width=6.4cm, minimum height=1.1cm, align=center, font=\small},
+    leaf/.style={rectangle, rounded corners=4pt, draw=navyborder, fill=boxblue, text width=2.65cm, minimum height=1.55cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[root] (top) at (7.0, 2.5) {\textbf{Endpoint Threat Detection Paradigms}\\Fused in Proposed Windows SOC};
+    \node[leaf] (l1) at (0.8, 0)  {\textbf{Signature Rules}\\AND/OR Predicates\\\textit{Known IOCs \& TTPs}};
+    \node[leaf] (l2) at (3.9, 0)  {\textbf{Behavioral Baselines}\\Rolling Windows\\\textit{Volume \& Off-Hours}};
+    \node[leaf] (l3) at (7.0, 0)  {\textbf{Unsupervised ML}\\Isolation Forest\\\textit{Novel Outliers}};
+    \node[leaf] (l4) at (10.1, 0) {\textbf{Threat Intel}\\VT / AbuseIPDB / OTX\\\textit{External Reputation}};
+    \node[leaf] (l5) at (13.2, 0) {\textbf{LLM + SOAR}\\5-Step Triage\\\textit{Safe Containment}};
+    \foreach \n in {l1,l2,l3,l4,l5} {
+      \draw[arr] (top.south) -- ++(0,-0.45) -| (\n.north);
+    }
+  \end{tikzpicture}%
+  }
+  \caption{Taxonomy of Endpoint Threat Detection and Response Paradigms Unified in the Proposed System.}
+  \label{fig:taxonomy}
+\end{figure}
+
+\section{Comparative Synthesis and Research Gaps}
+
+Tables~\ref{tab:lit_matrix} and~\ref{tab:gaps} synthesize the reviewed literature and map the specific operational gaps addressed by our system design.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Summary Matrix of Reviewed Academic and Standards Literature}
+  \label{tab:lit_matrix}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Reference} & \textbf{Focus Area} & \textbf{Core Contribution} & \textbf{Observed Limitation / Gap for Lightweight SOC} \\
+    \midrule
+    Bhatt et al. (2014) [1] & Enterprise SIEM & Defines operational SIEM lifecycle and analyst triage bottlenecks & Assumes large enterprise infrastructure and dedicated SOC tiers \\
+    Liu et al. (2008) [2] & Isolation Forest & Unsupervised linear-time anomaly detection via path-length isolation & Outputs raw numeric scores without domain narrative or SOAR integration \\
+    Du et al. (2017) [3] & DeepLog (LSTM) & Deep learning sequence anomaly detection on raw system logs & High compute cost, opaque weights, requires large sequential corpora \\
+    Islam et al. (2019) [4] & SOAR Survey & Taxonomy of automated playbooks, orchestration, and governance & Standalone SOAR lacks native Windows telemetry parsing and ML scoring \\
+    Wagner et al. (2019) [5] & CTI Sharing & Identifies indicator quality, staleness, and verdict ambiguity issues & No built-in endpoint event extraction or evidence-preserving fallback \\
+    Habibzadeh et al. (2025) [6]; Singh et al. (2025) [7] & LLMs in SOC & Empirical evaluation of LLM alert triage and human-AI collaboration & Highlights hallucination \& prompt-injection risks requiring strict guardrails \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Identified Research Gaps Mapped to Proposed System Capabilities}
+  \label{tab:gaps}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Gap ID} & \textbf{Identified Gap in Existing Literature / Tools} & \textbf{Proposed Architectural Resolution in This Project} \\
+    \midrule
+    \textbf{G1} & Single-layer detection (rules-only or ML-only) creates blind spots or alert fatigue & 3-tier fusion: GUI \texttt{AND}/\texttt{OR} Rules + Behavioral Baselines + 7-feature Isolation Forest \\
+    \textbf{G2} & Cryptic Win32 positional logs prevent rapid learning and triage & \texttt{WINDOWS\_EVENT\_MAPPINGS} normalizer + 9 safe synthetic attack scenarios \\
+    \textbf{G3} & ML evaluations often suffer from temporal leakage in streaming logs & Leave-One-File-Out (LOFO) CV across 4 OTRF datasets + capped burst features \\
+    \textbf{G4} & LLM triage assistants risk hallucinating IOCs or obeying log-injected commands & \texttt{<untrusted\_incident\_data>} tagging, exact TI verdict preservation \& offline fallback \\
+    \textbf{G5} & Unchecked automated response risks self-inflicted denial of service & Human-in-the-loop approval table gating SOAR blocklist/quarantine + rollback \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{PROJECT PLANNING AND CHART}
+
+\section{Feasibility Study}
+
+A three-dimensional feasibility review confirmed viability within a 10-week academic cycle:
+
+\begin{itemize}
+  \item \textbf{Technical Feasibility:} Python 3.13.7 natively supports every layer via \texttt{FastAPI} [14] / \texttt{Uvicorn}, \texttt{pywin32} (\texttt{win32evtlog}) [18], zero-admin \texttt{sqlite3}, and \texttt{scikit-learn}/\texttt{numpy} [10], while the Vanilla HTML5/CSS3/JS frontend eliminates runtime Node.js dependencies and bundles cleanly via PyInstaller.
+  \item \textbf{Operational Feasibility:} Dual-mode ingestion enables safe classroom demonstrations via nine synthetic scenarios and a 150-IP pool even when Windows \texttt{Security} log elevation is unavailable, supported by one-click \textbf{Reset Demo} controls and offline Threat Intel/AI fallbacks.
+  \item \textbf{Economic Feasibility:} All runtime dependencies, OTRF validation datasets, and developer-tier API integrations incur zero software licensing costs compared to commercial SIEM clusters.
+\end{itemize}
+
+\section{Risk Management and Resource Allocation}
+
+Tables~\ref{tab:risks} and~\ref{tab:resources} document the operational risks mitigated during design alongside the hardware, software, and dataset resources allocated to development and validation.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Project Risk Register and Mitigation Strategy}
+  \label{tab:risks}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Risk ID} & \textbf{Risk Description} & \textbf{Impact / Likelihood} & \textbf{Implemented Mitigation} \\
+    \midrule
+    \textbf{R1} & Windows \texttt{Security} event log returns \texttt{Access Denied} in non-admin shells & High / High & Per-channel access check; collect \texttt{System} \& \texttt{Application} gracefully + flag admin status in UI \\
+    \textbf{R2} & External TI or LLM API keys missing, rate-limited, or offline during demo & High / Medium & Mock/local watchlist TI fallback + deterministic 5-step evidence investigator \\
+    \textbf{R3} & Duplicate events ingested during continuous 10s polling & Medium / High & Persistent \texttt{collector\_cursors} table tracking highest \texttt{RecordNumber} per channel \\
+    \textbf{R4} & SQLite file locking (\texttt{PermissionError}) during concurrent API/test runs & Medium / Medium & Explicit connection context managers closing handles in \texttt{finally} blocks \\
+    \textbf{R5} & Prompt injection embedded in attacker-controlled usernames/URLs & High / Medium & Wrap raw evidence in \texttt{<untrusted\_incident\_data>} + system prompt guardrails \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Hardware, Software, and External API Resource Allocation}
+  \label{tab:resources}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Resource Category} & \textbf{Specification / Version Used} & \textbf{Project Role} \\
+    \midrule
+    \textbf{Host Hardware} & Windows 11 x64 Workstation, 8+ GB RAM, Multi-core CPU & Development, Live Win32 Event Collection, Pytest Execution \\
+    \textbf{Core Runtime} & Python 3.13.7, FastAPI 0.142.0 [14], Uvicorn 0.52.4, SQLite3 & Backend REST API, Pipeline Orchestration, Persistence \\
+    \textbf{ML \& Telemetry} & \texttt{scikit-learn} 1.8.0 [10], \texttt{numpy} 2.3.3, \texttt{pywin32} 312 [18] & Isolation Forest Anomaly Engine \& Windows Log API \\
+    \textbf{External APIs} & VirusTotal v3, AbuseIPDB v2, AlienVault OTX v1, DeepSeek/Gemini & IOC Reputation Enrichment \& 5-Step AI Narrative \\
+    \textbf{Validation Data} & 4 OTRF JSON Attack Datasets (4,839 events) + 150-IP Pool & Unseen LOFO Cross-Validation \& Simulation Testing \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{10-Week Project Schedule and Effort Distribution}
+
+Implementation progressed across ten weekly milestones balancing backend pipeline engineering (40\% effort), ML research and LOFO validation (25\%), SPA dashboard and forensic export design (20\%), and automated testing plus hardening (15\%). Figure~\ref{fig:gantt} and Table~\ref{tab:milestones} detail the schedule and verified deliverables.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\footnotesize]
+    % Grid placed cleanly at x=6.0..15.0 (0.9cm per week) so labels at x<=5.8 never touch bars
+    \draw[gray!60] (6.0,0) rectangle (15.0,5.4);
+    \foreach \w in {1,...,10} {
+      \pgfmathsetmacro{\x}{6.0 + (\w - 1)*0.9}
+      \draw[gray!30] (\x,0) -- (\x,5.4);
+      \node[above] at (\x+0.45, 5.4) {\textbf{W\w}};
+    }
+    \foreach \idx/\lbl/\s/\e in {
+      0/{W1: Architecture \& Requirements}/0/1,
+      1/{W2: FastAPI \& SQLite Schema}/1/2,
+      2/{W3: Win32 Collector \& Normalizer}/2/3.5,
+      3/{W4: 9 Attack Simulators \& IP Pool}/3/4.5,
+      4/{W5: Detection Rules \& Baselines}/4/5.5,
+      5/{W6: Isolation Forest \& LOFO CV}/5/6.8,
+      6/{W7: Correlation \& Risk Scoring}/6/7.5,
+      7/{W8: Threat Intel \& 5-Step AI}/7/8.5,
+      8/{W9: SOAR, UI Tabs \& Export}/8/9.5,
+      9/{W10: Pytest, Hardening \& Report}/8.8/10
+    } {
+      \pgfmathsetmacro{\y}{4.95 - \idx*0.52}
+      \node[anchor=west] at (0.05, \y) {\lbl};
+      \fill[navyborder!85, rounded corners=2pt] ({6.0+\s*0.9}, {\y-0.16}) rectangle ({6.0+\e*0.9}, {\y+0.16});
+      \draw[gray!20] (0.05, {\y-0.26}) -- (15.0, {\y-0.26});
+    }
+  \end{tikzpicture}%
+  }
+  \caption{10-Week Project Execution Gantt Chart Showing Overlapping Workstreams.}
+  \label{fig:gantt}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{10-Week Milestone Deliverables and Completion Status}
+  \label{tab:milestones}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Week} & \textbf{Planned Work Package \& Key Deliverables} & \textbf{Status} \\
+    \midrule
+    \textbf{Week 1} & Problem definition, literature survey, SRS drafting, and 9-stage SOC architecture design & Completed \\
+    \textbf{Week 2} & Python 3.13 / FastAPI environment setup and 15-table SQLite schema design & Completed \\
+    \textbf{Week 3} & \texttt{WindowsEventCollector} (\texttt{win32evtlog}), cursor persistence, and \texttt{normalize\_event()} & Completed \\
+    \textbf{Week 4} & Safe synthetic simulator (9 scenarios) and curated 150-IP mixed public pool & Completed \\
+    \textbf{Week 5} & Configurable \texttt{AND}/\texttt{OR} Detection Rule Engine (9 rules) \& Baseline Engine (5 baselines) & Completed \\
+    \textbf{Week 6} & 7-feature \texttt{IsolationForestAnomalyDetector} and OTRF Leave-One-File-Out CV script & Completed \\
+    \textbf{Week 7} & 30-minute Correlation Engine, \texttt{0--100} Risk Scoring Engine, and MITRE ATT\&CK mapper & Completed \\
+    \textbf{Week 8} & Strict IOC extractor, VT/AbuseIPDB/OTX integrations, and 5-step AI investigator & Completed \\
+    \textbf{Week 9} & Human-in-the-loop SOAR playbooks, 9-tab SPA dashboard, Light/Dark UI, HTML/JSON export & Completed \\
+    \textbf{Week 10} & Security hardening (HMAC auth, rate limiter), full \texttt{pytest} verification, and final report & Completed \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Environment Configuration Plan}
+
+Runtime API keys and optional authentication settings are externalized in \texttt{.env} (templated by \texttt{.env.example}) and loaded cleanly by \texttt{backend/utils/config.py} without overriding existing environment variables. Table~\ref{tab:env_keys} summarizes each configuration parameter and its offline fallback.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Runtime Environment Configuration Keys (.env.example)}
+  \label{tab:env_keys}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Variable Name} & \textbf{Default / Example Value} & \textbf{Subsystem \& Offline Fallback Behavior} \\
+    \midrule
+    \texttt{DEEPSEEK\_API\_KEY} & Optional API Token & Enables DeepSeek LLM investigation; falls back to Gemini or deterministic 5-step report \\
+    \texttt{VT\_API\_KEY} & Optional API Token & Queries VirusTotal v3; skips gracefully and reports unconfigured status if omitted \\
+    \texttt{ABUSEIPDB\_API\_KEY} & Optional API Token & Queries AbuseIPDB v2 IP reputation; marks missing verdicts honestly as unknown \\
+    \texttt{OTX\_API\_KEY} & Optional API Token & Queries AlienVault OTX v1 pulse indicators; continues pipeline cleanly if absent \\
+    \texttt{SOC\_AUTH\_ENABLED} & \texttt{false} & Enables HMAC-SHA256 cookie authentication when set to \texttt{true} \\
+    \texttt{SOC\_ANALYST\_USERNAME}, \texttt{SOC\_ANALYST\_PASSWORD} & \texttt{analyst} / configured secret & Credentials verified during \texttt{POST /api/auth/login} when auth is enabled \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{PROJECT DESCRIPTION}
+
+\section{Software Process Model}
+
+Integrating telemetry ingestion, deterministic analytics, ML scoring, Threat Intelligence adapters, LLM prompting, and SOAR playbooks makes a rigid Waterfall cycle poorly suited to iterative verification. Instead, development followed the \textbf{Iterative and Incremental Prototyping Model} (Figure~\ref{fig:sdlc}) across five verifiable increments: (1) ingestion and SQLite schema, (2) detection rules and baselines, (3) Isolation Forest ML and LOFO validation, (4) correlation, scoring, ATT\&CK, and Threat Intel, and (5) AI investigation, SOAR, security hardening, and the SPA dashboard. Each increment closed with automated \texttt{pytest} regression checks.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.55cm,
+    inc/.style={rectangle, rounded corners=4pt, draw=navyborder, fill=boxblue, text width=2.45cm, minimum height=1.15cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[inc] (i1) {\textbf{Increment 1}\\Ingestion \& Schema};
+    \node[inc, right=of i1] (i2) {\textbf{Increment 2}\\Rules \& Baselines};
+    \node[inc, right=of i2] (i3) {\textbf{Increment 3}\\Isolation Forest ML};
+    \node[inc, right=of i3] (i4) {\textbf{Increment 4}\\Correlation \& TI};
+    \node[inc, right=of i4] (i5) {\textbf{Increment 5}\\AI, SOAR \& UI};
+    \draw[arr] (i1) -- (i2);
+    \draw[arr] (i2) -- (i3);
+    \draw[arr] (i3) -- (i4);
+    \draw[arr] (i4) -- (i5);
+    \draw[arr, dashed] (i5.south) -- ++(0,-0.65) -| node[pos=0.25, below, font=\footnotesize] {Continuous \texttt{pytest} Feedback \& Regression Cycle} (i1.south);
+  \end{tikzpicture}%
+  }
+  \caption{Iterative and Incremental Prototyping Software Development Model.}
+  \label{fig:sdlc}
+\end{figure}
+
+\section{Software Requirements Specifications (SRS)}
+
+\subsection{Functional Requirements}
+
+\begin{itemize}
+  \item \textbf{Telemetry \& Simulation (FR-01, FR-02):} Collect live Windows logs on demand or on a 10s interval with cursor persistence, and execute nine synthetic scenarios plus a 150-IP mixed simulation.
+  \item \textbf{Normalization \& Rule CRUD (FR-03--FR-05):} Normalize raw records into SQLite and expose REST/GUI CRUD for \texttt{AND}/\texttt{OR} detection rules and five behavioral baseline types.
+  \item \textbf{ML, Correlation \& Enrichment (FR-06--FR-08):} Score batches with Isolation Forest, retrain from analyst False Positive labels, correlate overlapping signals, compute \texttt{0--100} risk scores, tag MITRE ATT\&CK, and enrich public IOCs.
+  \item \textbf{Investigation, SOAR \& Reporting (FR-09, FR-10):} Generate five-step reports, manage triage status/comments/classifications, execute human-approved containment with rollback, and export HTML/JSON dossiers.
+\end{itemize}
+
+\subsection{Non-Functional and Environment Requirements}
+
+\begin{itemize}
+  \item \textbf{Security \& Reliability (NFR-01, NFR-02):} Enforce optional HMAC-SHA256 session cookies (7-day TTL, token revocation), sliding-window rate limiting, non-wildcard CORS allowlisting, HTML-escaped forensic exports, strict IP validation, and graceful offline fallbacks.
+  \item \textbf{Performance \& Runtime Environment:} Maintain B-tree SQLite indexes on high-cardinality query columns (\texttt{timestamp}, \texttt{action}, \texttt{source\_ip}, \texttt{fingerprint}); execute on Windows 10/11 x64, dual-core CPU, 4+ GB RAM, Python 3.13+, and a modern browser.
+\end{itemize}
+
+Table~\ref{tab:rtm} maps every functional and non-functional requirement directly to its implementing backend module(s).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Functional and Non-Functional Requirements Traceability Matrix}
+  \label{tab:rtm}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Req ID} & \textbf{Category} & \textbf{Requirement Summary} & \textbf{Implementing Module(s)} \\
+    \midrule
+    \textbf{FR-01} & Functional & Live Windows Event Log collection with cursor persistence & \texttt{windows\_event\_collector.py}, \texttt{continuous\_collector.py} \\
+    \textbf{FR-02} & Functional & 9 synthetic attack scenarios + 150-IP mixed simulation & \texttt{simulator.py}, \texttt{ip\_pool.py} \\
+    \textbf{FR-03} & Functional & Win32 \& synthetic normalization into unified SQLite schema & \texttt{normalizer.py}, \texttt{sqlite\_store.py} \\
+    \textbf{FR-04} & Functional & GUI-configurable \texttt{AND}/\texttt{OR} detection rules (9 seeded) & \texttt{rule\_engine.py}, \texttt{rule\_store.py}, \texttt{demo\_rules.py} \\
+    \textbf{FR-05} & Functional & Behavioral baseline deviation detection (5 seeded) & \texttt{baseline\_engine.py}, \texttt{baseline\_store.py} \\
+    \textbf{FR-06} & Functional & Isolation Forest ML scoring \& feedback retraining & \texttt{anomaly\_detector.py}, \texttt{ml\_store.py} \\
+    \textbf{FR-07} & Functional & 30m window correlation, 0--100 scoring, MITRE mapping & \texttt{correlation\_engine.py}, \texttt{scoring\_engine.py}, \texttt{attack\_mapper.py} \\
+    \textbf{FR-08} & Functional & Strict IOC extraction \& VT/AbuseIPDB/OTX/Watchlist lookup & \texttt{ioc\_extractor.py}, \texttt{threat\_intel/*} \\
+    \textbf{FR-09} & Functional & 5-step AI investigation report with offline fallback & \texttt{investigator.py}, \texttt{pipeline.py} \\
+    \textbf{FR-10} & Functional & Human-approved SOAR blocklist, quarantine \& forensic export & \texttt{playbook\_engine.py}, \texttt{main.py} \\
+    \textbf{NFR-01} & Security & HMAC session auth, rate limiter, XSS-safe export, prompt tags & \texttt{main.py}, \texttt{investigator.py} \\
+    \textbf{NFR-02} & Reliability & Graceful handling of non-admin logs \& offline API failures & \texttt{windows\_event\_collector.py}, \texttt{analyzer.py} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Functional Specification}
+
+\subsection{Core Pipeline Modules}
+
+\textbf{1. Telemetry Collection \& Normalization:} \texttt{WindowsEventCollector} opens channels via \texttt{win32evtlog.OpenEventLog} using \texttt{EVENTLOG\_SEQUENTIAL\_READ | EVENTLOG\_FORWARDS\_READ}, masks Event IDs with \texttt{0xFFFF}, converts timestamps to UTC ISO-8601, and tracks processed \texttt{RecordNumber} offsets in \texttt{collector\_cursors}. Next, \texttt{normalize\_event()} applies \texttt{WINDOWS\_EVENT\_MAPPINGS} across nine critical Event IDs---\texttt{4624} (\texttt{login\_success}), \texttt{4625} (\texttt{login\_failed}), \texttt{4688} (\texttt{process\_created}), \texttt{4698} (\texttt{scheduled\_task\_created}), \texttt{1102} (\texttt{audit\_log\_cleared}), \texttt{4697}/\texttt{7045} (\texttt{service\_installed}), \texttt{4720} (\texttt{account\_created}), and \texttt{4740} (\texttt{account\_locked})---while preserving original payloads inside \texttt{metadata}.
+
+\textbf{2. Configurable Detection \& Behavioral Baselines:} \texttt{DetectionEngine} evaluates rolling time-window rules across seven normalized operators combined via \texttt{AND}/\texttt{OR} logic, while \texttt{BaselineEngine} checks five rolling behavioral metrics (Table~\ref{tab:operators}). On first launch, \texttt{demo\_rules.py} seeds nine detection rules and five baselines automatically (Table~\ref{tab:seeded_rules}).
+
+\textbf{3. Unsupervised Isolation Forest ML:} \texttt{IsolationForestAnomalyDetector} (\texttt{n\_estimators=100}, \texttt{contamination=0.08}, \texttt{random\_state=42}) fits on a deterministic 2,000-sample normal endpoint anchor matrix (plus optional benign telemetry or analyst False Positives). Each event is converted into seven numerical features (\texttt{hour\_of\_day}, \texttt{is\_failed}, \texttt{is\_sensitive\_process}, \texttt{is\_sensitive\_action}, \texttt{is\_external\_ip}, \texttt{has\_sensitive\_file}, \texttt{batch\_burst\_count}), mapped from \texttt{decision\_function} via \texttt{1 / (1 + exp(6.5 * decision\_value)) * 100} onto \texttt{0--100}, and grouped per source IP into \texttt{ml\_anomaly} signals.
+
+\textbf{4. Correlation, Risk Scoring \& MITRE ATT\&CK:} \texttt{CorrelationEngine} merges signals sharing overlapping \texttt{matched\_event\_ids} within 30 minutes, collapsing multi-signal matches into unified chronological timelines while \texttt{IncidentStore} deduplicates open incidents via a 30-minute lookback and \texttt{fingerprint} index. \texttt{RiskScoringEngine} computes \texttt{25 x |detection| + 15 x |baseline| + 20 x |ml| + 3 x |evidence\_events| + 10 x severity\_rank} (capped at \texttt{100.0}, mapping \texttt{<40} Low, \texttt{40--69} Medium, \texttt{70--84} High, \texttt{>=85} Critical), with optional bounded \texttt{SEVERITY\_RISK\_BANDS} for mixed-severity batch simulations. Concurrently, \texttt{map\_incident\_to\_mitre()} tags incidents against ten MITRE ATT\&CK techniques (Table~\ref{tab:mitre}).
+
+\textbf{5. Threat Intelligence, AI Investigation \& SOAR:} \texttt{extract\_iocs()} extracts validated IPs, domains, URLs, and hashes. Only globally routable public IPs (\texttt{is\_public\_routable\_ip()}) are dispatched by \texttt{ThreatIntelDispatcher} across \texttt{VirusTotalProvider}, \texttt{AbuseIPDBProvider}, \texttt{OTXProvider}, and \texttt{MockThreatIntelProvider} alongside local \texttt{suspicious\_ips} checks. \texttt{LLMInvestigator} wraps evidence in \texttt{<untrusted\_incident\_data>} tags to produce a five-step investigation report (or deterministic synthesis via \texttt{\_build\_local\_report()} when offline). Upon analyst approval via \texttt{POST /api/actions/decide}, \texttt{SOARPlaybookEngine} routes action keywords to \texttt{block\_malicious\_ip}, \texttt{disable\_account}, \texttt{isolate\_host}, or \texttt{containment\_advisory}, recording every execution in \texttt{soar\_execution\_log}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Supported Detection Rule Operators \& Behavioral Baseline Metric Evaluators}
+  \label{tab:operators}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Subsystem} & \textbf{Identifier / Operator} & \textbf{Evaluation Semantics} \\
+    \midrule
+    Detection Rule & \texttt{greater\_than} (\texttt{>}), \texttt{less\_than} (\texttt{<}) & Numeric threshold comparison against field value or aggregated \texttt{failed\_login\_count} \\
+    Detection Rule & \texttt{equal\_to} (\texttt{=}), \texttt{contains} & Case-insensitive exact equality or substring match across event fields \\
+    Detection Rule & \texttt{starts\_with}, \texttt{ends\_with}, \texttt{exists} & Prefix/suffix matching (e.g., IP subnet prefixes) and non-empty presence checks \\
+    Baseline Engine & \texttt{failed\_login\_count}, \texttt{event\_count} & Counts failed logons or total events in rolling \texttt{window\_minutes} vs. \texttt{normal\_max}/\texttt{alert\_threshold} \\
+    Baseline Engine & \texttt{process\_count}, \texttt{executable\_activity} & Counts process creation events or detects execution of binary/script artifacts \\
+    Baseline Engine & \texttt{login\_hours} & Flags authentication events occurring outside configured \texttt{start\_time}--\texttt{end\_time} window \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Default Seeded Detection Rules (9) and Behavioral Baselines (5) in demo\_rules.py}
+  \label{tab:seeded_rules}
+  \begin{tabularx}{\linewidth}{@{}p{1.9cm}p{3.4cm}X p{1.6cm}p{1.6cm}@{}}
+    \toprule
+    \textbf{Category} & \textbf{Rule / Baseline Name} & \textbf{Condition / Metric \& Threshold} & \textbf{Window} & \textbf{Severity} \\
+    \midrule
+    Detection & Failed Login Attempts & \texttt{failed\_login\_count > 2} & 20 min & Low \\
+    Detection & Network Scan Detected & \texttt{action == "network\_scan"} & 20 min & Low \\
+    Detection & PowerShell Execution Rule & \texttt{process\_name contains "powershell"} & 20 min & Medium \\
+    Detection & Suspicious File Access & \texttt{action == "sensitive\_file\_access"} & 20 min & Medium \\
+    Detection & Brute Force Detection & \texttt{failed\_login\_count > 4 AND action == "login\_success"} & 20 min & High \\
+    Detection & Privilege Escalation Attempt & \texttt{action == "privilege\_escalation"} & 20 min & High \\
+    Detection & Malicious IP Attack & \texttt{source\_ip starts\_with "185.220.101"} & 20 min & Critical \\
+    Detection & Data Exfiltration Pattern & \texttt{action == "data\_exfiltration"} & 20 min & Critical \\
+    Detection & Ransomware Activity & \texttt{action == "mass\_file\_encryption"} & 20 min & Critical \\
+    Baseline & Normal Failed Logins & \texttt{failed\_login\_count} (Normal: 0--2, Alert: >4) & 20 min & Low \\
+    Baseline & No Executable Activity & \texttt{executable\_activity} (Normal Max: 0, Alert: >0) & 20 min & High \\
+    Baseline & Normal Process Creation Rate & \texttt{process\_count} (Normal: 0--3, Alert: >5) & 20 min & Medium \\
+    Baseline & Standard Working Hours Logins & \texttt{login\_hours} (Allowed: \texttt{08:00--19:00}) & 60 min & Medium \\
+    Baseline & Normal Event Burst Volume & \texttt{event\_count} (Normal: 0--5, Alert: >8) & 20 min & Medium \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{MITRE ATT\&CK Enterprise Technique Mapping Coverage (attack\_mapper.py)}
+  \label{tab:mitre}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Technique ID} & \textbf{Technique Name} & \textbf{ATT\&CK Tactic} & \textbf{Matched Telemetry / Signal Keywords} \\
+    \midrule
+    \texttt{T1110} & Brute Force & Credential Access & \texttt{failed login}, \texttt{brute force}, \texttt{login\_failed}, \texttt{logon failure} \\
+    \texttt{T1078} & Valid Accounts & Initial Access & \texttt{login\_then\_success}, \texttt{login\_success}, \texttt{valid account}, \texttt{unusual login} \\
+    \texttt{T1059.001} & PowerShell & Execution & \texttt{powershell}, \texttt{encodedcommand}, \texttt{suspicious process}, \texttt{cmd.exe} \\
+    \texttt{T1046} & Network Service Discovery & Discovery & \texttt{network scan}, \texttt{port scan}, \texttt{discovery} \\
+    \texttt{T1068} & Privilege Escalation & Privilege Escalation & \texttt{privilege}, \texttt{admin}, \texttt{escalation}, \texttt{sudo} \\
+    \texttt{T1071} & Malicious C2 / IP & Command and Control & \texttt{malicious ip}, \texttt{watchlist}, \texttt{threat intel}, \texttt{c2} \\
+    \texttt{T1041} & Exfiltration Over C2 & Exfiltration & \texttt{exfiltration}, \texttt{data\_exfiltration}, \texttt{upload} \\
+    \texttt{T1486} & Data Encrypted for Impact & Impact & \texttt{ransomware}, \texttt{encrypt}, \texttt{vssadmin} \\
+    \texttt{T1005} & Data from Local System & Collection & \texttt{file access}, \texttt{sensitive file}, \texttt{secrets}, \texttt{kdbx} \\
+    \texttt{T1036} & Behavioral Anomaly (ML) & Defense Evasion & \texttt{ml\_anomaly}, \texttt{isolation forest}, \texttt{anomaly} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Scope Boundaries and Limitations}
+
+As a lightweight single-host demonstration platform, the prototype observes four deliberate boundaries: (1) telemetry is scoped to a single workstation rather than distributed multi-agent forwarding; (2) SOAR playbooks update in-app blocklists and quarantine tables rather than altering host Windows Defender Firewall rules or Active Directory accounts; (3) reading the Windows \texttt{Security} log requires Administrator privileges; and (4) linear risk scoring caps cumulative factor weights at 100.
+
+\subsection{Dashboard UI and REST API Contract}
+
+The Single-Page Application (\texttt{frontend/index.html}) organizes analyst workflows across nine tabs---\textbf{Overview} (KPIs, Quick Simulator, Live Collector), \textbf{Incidents} and \textbf{Closed} (paginated triage queues, 5-step investigation drawer, comments, classifications, HTML/JSON export), \textbf{Event Logs} (normalized telemetry viewer), \textbf{AI \& ML} (Isolation Forest scores and FP retraining), \textbf{Threat Intel} (provider health and \texttt{suspicious\_ips}), \textbf{SOAR \& Blocklist} (active blocks, quarantined assets, rollback), and \textbf{Rules}/\textbf{Baselines} (CRUD editors)---alongside standalone \texttt{/detection-rules} and \texttt{/baselines} views and Light/Dark themes (Figure~\ref{fig:ui}). Table~\ref{tab:api} documents the REST API contract.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Core FastAPI REST API Endpoint Reference (backend/main.py)}
+  \label{tab:api}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Endpoint Path} & \textbf{HTTP Method(s)} & \textbf{Functional Purpose} \\
+    \midrule
+    \texttt{/}, \texttt{/detection-rules}, \texttt{/baselines} & \texttt{GET} & Serve main SOC dashboard SPA and standalone Rule/Baseline views \\
+    \texttt{/api/auth/status}, \texttt{/login}, \texttt{/logout} & \texttt{GET}, \texttt{POST} & Verify session state, issue HMAC cookie tokens, and revoke tokens \\
+    \texttt{/api/overview}, \texttt{/api/events} & \texttt{GET} & Return aggregated KPI counts, active incidents, and paginated events \\
+    \texttt{/api/events/collect}, \texttt{/api/collector/*} & \texttt{GET}, \texttt{POST} & Trigger batch Win32 collection and start/stop 10s background polling \\
+    \texttt{/api/pipeline/simulate}, \texttt{/simulate-mixed} & \texttt{POST} & Run any of the 9 attack scenarios or 150-IP mixed simulation batch \\
+    \texttt{/api/incidents}, \texttt{/\{id\}/investigation} & \texttt{GET}, \texttt{POST} & List correlated incidents and re-run 5-step AI/evidence investigation \\
+    \texttt{/api/incidents/\{id\}/status}, \texttt{/comment}, \texttt{/classification} & \texttt{POST} & Update triage status, analyst notes, and true/false-positive label \\
+    \texttt{/api/incidents/\{id\}/export} & \texttt{GET} & Generate sanitized HTML or JSON forensic incident report \\
+    \texttt{/api/actions/decide}, \texttt{/api/soar/*} & \texttt{GET}, \texttt{POST} & Approve/reject mitigations, manage blocklist/quarantine, and rollback \\
+    \texttt{/api/ml/status}, \texttt{/train}, \texttt{/retrain-from-feedback}, \texttt{/analyze} & \texttt{GET}, \texttt{POST} & Inspect Isolation Forest metrics, train baseline, and retrain on FP labels \\
+    \texttt{/api/threat-intel/status}, \texttt{/watchlist}, \texttt{/lookup} & \texttt{GET}, \texttt{POST}, \texttt{DELETE} & Check VT/AbuseIPDB/OTX health, manage watchlist, and lookup IOCs \\
+    \texttt{/api/demo/reset} & \texttt{POST} & Clear dynamic telemetry/incidents and re-seed default rules for clean demos \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\footnotesize]
+    \draw[rounded corners=5pt, thick] (0,0) rectangle (15.2,5.0);
+    \fill[navyborder, rounded corners=4pt] (0,4.25) rectangle (15.2,5.0);
+    \node[anchor=west, text=white] at (0.3,4.62) {\textbf{Windows Security Monitoring \& AI Threat Analysis SOC (SPA Header + Light/Dark + Reset Demo)}};
+    \foreach \idx/\tab/\x/\w in {
+      0/{Overview}/0.20/1.40,
+      1/{Incidents}/1.70/1.45,
+      2/{Closed}/3.25/1.20,
+      3/{Event Logs}/4.55/1.70,
+      4/{AI \& ML}/6.35/1.45,
+      5/{Threat Intel}/7.90/1.80,
+      6/{SOAR \& Blocklist}/9.80/2.45,
+      7/{Rules}/12.35/1.10,
+      8/{Baselines}/13.55/1.45
+    } {
+      \ifnum\idx=1
+        \fill[navyborder!80, rounded corners=3pt] (\x,3.55) rectangle ({\x+\w},4.05);
+        \node[text=white] at ({\x+\w/2},3.8) {\textbf{\tab}};
+      \else
+        \draw[gray!70, fill=gray!12, rounded corners=3pt] (\x,3.55) rectangle ({\x+\w},4.05);
+        \node at ({\x+\w/2},3.8) {\textbf{\tab}};
+      \fi
+    }
+    \draw[fill=boxblue, rounded corners=4pt] (0.25,2.05) rectangle (3.75,3.3);
+    \node[align=center] at (2.0,2.68) {\textbf{Quick Simulator}\\9 Scenarios + 150-IP Mix};
+    \draw[fill=boxblue, rounded corners=4pt] (4.00,2.05) rectangle (7.50,3.3);
+    \node[align=center] at (5.75,2.68) {\textbf{Live Win32 Collector}\\10s Polling + Cursors};
+    \draw[fill=boxamber, rounded corners=4pt] (7.75,2.05) rectangle (11.25,3.3);
+    \node[align=center] at (9.50,2.68) {\textbf{Incident Risk Queue}\\0--100 Score + MITRE};
+    \draw[fill=boxgreen, rounded corners=4pt] (11.50,2.05) rectangle (14.95,3.3);
+    \node[align=center] at (13.22,2.68) {\textbf{Forensic Export}\\HTML \& JSON Download};
+
+    \draw[fill=boxpurple, rounded corners=4pt] (0.25,0.3) rectangle (9.60,1.75);
+    \node[align=center] at (4.92,1.02) {\textbf{5-Step AI Investigation Drawer}\\1. Alarm Cause | 2. IOCs | 3. Log \& TI | 4. Analyst Label | 5. Mitigations};
+    \draw[fill=boxred, rounded corners=4pt] (9.85,0.3) rectangle (14.95,1.75);
+    \node[align=center] at (12.40,1.02) {\textbf{Human-in-the-Loop SOAR}\\Approve / Reject $\rightarrow$ Blocklist / Quarantine};
+  \end{tikzpicture}%
+  }
+  \caption{SOC Dashboard Single-Page UI Layout Highlighting the 9 Navigation Tabs and Investigation Controls.}
+  \label{fig:ui}
+\end{figure}
+
+\section{Design Specification}
+
+\subsection{System Architecture and UML Diagrams}
+
+Figure~\ref{fig:arch} depicts the five-layer software architecture separating SPA presentation, FastAPI security middleware, pipeline analytics, external Threat Intel/LLM adapters, and SQLite persistence. Runtime actor boundaries and end-to-end message interactions are captured in the UML Use-Case Diagram (Figure~\ref{fig:usecase}) and UML Sequence Diagram (Figure~\ref{fig:sequence}).
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    layer/.style={rectangle, rounded corners=4pt, draw=black!75, text width=14.2cm, minimum height=1.0cm, align=center, font=\footnotesize},
+    half/.style={rectangle, rounded corners=4pt, draw=black!75, text width=6.7cm, minimum height=1.25cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[layer, fill=boxblue] (l1) {\textbf{Presentation Layer:} Vanilla HTML5/CSS3/JS SPA (9 Tabs, \texttt{/detection-rules}, \texttt{/baselines})};
+    \node[layer, fill=boxamber, below=0.45cm of l1] (l2) {\textbf{API \& Security Layer:} FastAPI (35+ Endpoints, HMAC Cookie Auth, Sliding-Window Rate Limiter, CORS)};
+    \node[layer, fill=boxgreen, below=0.45cm of l2, minimum height=1.3cm] (l3) {\textbf{Orchestration \& Analytics Layer:} \texttt{PipelineOrchestrator} | \texttt{DetectionEngine} | \texttt{BaselineEngine} | \texttt{IsolationForest}\\ \texttt{CorrelationEngine} | \texttt{RiskScoringEngine} | MITRE Mapper | \texttt{SOARPlaybookEngine}};
+    \node[half, fill=boxpurple, below=0.5cm of l3, xshift=-3.75cm] (l4a) {\textbf{External Integration Layer}\\VirusTotal v3, AbuseIPDB v2,\\OTX v1, DeepSeek / Gemini API};
+    \node[half, fill=boxred, below=0.5cm of l3, xshift=3.75cm] (l4b) {\textbf{Host \& Persistence Layer}\\\texttt{win32evtlog} (\texttt{pywin32}) | 9 Simulators\\SQLite \texttt{events.db} (15 Tables)};
+    \draw[arr] (l1) -- (l2);
+    \draw[arr] (l2) -- (l3);
+    \draw[arr] (l3.south -| l4a) -- (l4a.north);
+    \draw[arr] (l3.south -| l4b) -- (l4b.north);
+  \end{tikzpicture}%
+  }
+  \caption{Multi-Layer System Architecture Diagram Showing FastAPI Middleware, Analytics Engines, and Persistence.}
+  \label{fig:arch}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    uc/.style={ellipse, draw=navyborder, fill=boxblue, minimum width=4.0cm, minimum height=0.72cm, align=center, font=\scriptsize},
+    actor/.style={rectangle, draw=black!80, fill=gray!10, rounded corners=3pt, minimum width=2.2cm, minimum height=0.75cm, align=center, font=\footnotesize}
+  ]
+    \draw[rounded corners=6pt, thick, draw=navyborder, fill=gray!4] (2.9,-0.6) rectangle (12.9,5.15);
+    \node[font=\footnotesize] at (7.9,4.82) {\textbf{Windows Security Monitoring \& AI SOC System}};
+    \node[actor] (a1) at (1.1,3.6) {\textbf{SOC Analyst}};
+    \node[actor] (a2) at (1.1,1.1) {\textbf{Windows Host}};
+    \node[actor] (a3) at (14.7,3.6) {\textbf{TI Feeds}};
+    \node[actor] (a4) at (14.7,1.1) {\textbf{LLM Service}};
+
+    \node[uc] (u1) at (5.3,4.05) {\textbf{UC1: Manage Rules \& Baselines}};
+    \node[uc] (u2) at (5.3,3.05) {\textbf{UC2: Run Simulator / Collector}};
+    \node[uc] (u3) at (5.3,2.05) {\textbf{UC3: Triage \& Classify Incidents}};
+    \node[uc] (u4) at (5.3,1.05) {\textbf{UC4: Approve SOAR Playbooks}};
+    \node[uc] (u5) at (5.3,0.05) {\textbf{UC5: Export Forensic Reports}};
+
+    \node[uc] (u6) at (10.4,3.45) {\textbf{UC6: Enrich IOCs (VT/OTX)}};
+    \node[uc] (u7) at (10.4,2.10) {\textbf{UC7: Score ML Anomalies}};
+    \node[uc] (u8) at (10.4,0.75) {\textbf{UC8: Generate 5-Step Report}};
+
+    \foreach \u in {u1,u2,u3,u4,u5} \draw (a1.east) -- (\u.west);
+    \draw (a2.east) -- ([yshift=-0.1cm]u2.west);
+    \draw (a3.west) -- (u6.east);
+    \draw (a4.west) -- (u8.east);
+  \end{tikzpicture}%
+  }
+  \caption{UML Use-Case Diagram Defining Interactions Between SOC Analyst, Windows Host, TI Feeds, and LLM Service.}
+  \label{fig:usecase}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    obj/.style={rectangle, rounded corners=3pt, draw=navyborder, fill=boxblue, minimum width=2.0cm, minimum height=0.65cm, align=center, font=\footnotesize},
+    lbl/.style={above, font=\scriptsize, fill=white, inner sep=1.5pt},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \foreach \x/\id/\lbltxt in {0/c/{Collector/Sim}, 2.8/p/{Pipeline}, 5.6/d/{Detect/ML}, 8.4/t/{TI / LLM}, 11.2/s/{SOAR}, 14.0/a/{Analyst}} {
+      \node[obj] (\id) at (\x, 5.1) {\textbf{\lbltxt}};
+      \draw[dashed, gray] (\x, 4.75) -- (\x, 0.15);
+    }
+    \draw[arr] (0,4.25) -- node[lbl] {1. Raw Event Batch} (2.8,4.25);
+    \draw[arr] (2.8,3.60) -- node[lbl] {2. Normalize + Eval} (5.6,3.60);
+    \draw[arr] (5.6,2.95) -- node[lbl] {3. Signals $\rightarrow$ Score} (2.8,2.95);
+    \draw[arr] (2.8,2.30) -- node[lbl] {4. IOCs + TI + 5-Step AI} (8.4,2.30);
+    \draw[arr] (8.4,1.65) -- node[lbl] {5. Render Incident \& Pending Actions} (14.0,1.65);
+    \draw[arr] (14.0,1.00) -- node[lbl] {6. \texttt{POST /api/actions/decide} (approve)} (11.2,1.00);
+    \draw[arr] (11.2,0.35) -- node[lbl] {7. Block IP / Quarantine \& Audit Log} (2.8,0.35);
+  \end{tikzpicture}%
+  }
+  \caption{UML Sequence Diagram from Event Ingestion Through Human-Approved SOAR Containment.}
+  \label{fig:sequence}
+\end{figure}
+
+\subsection{Entity-Relationship (E-R) Diagram}
+
+Persistence in \texttt{events.db} centers on normalized telemetry (\texttt{events}) and correlated \texttt{incidents}, branching one-to-many to timeline snapshots (\texttt{incident\_events}), action queues (\texttt{human\_approvals}), and audit logs (\texttt{soar\_execution\_log}), and one-to-one to \texttt{incident\_risk\_scores} and \texttt{investigation\_reports} (Figure~\ref{fig:er}).
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    ent/.style={rectangle, rounded corners=3pt, draw=navyborder, fill=boxblue, text width=3.25cm, minimum height=1.05cm, align=center, font=\scriptsize},
+    cent/.style={ent, fill=boxamber},
+    elbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
+    arr/.style={-{Stealth[length=1.8mm]}, thick}
+  ]
+    \node[ent] (ev)  at (0, 3.6)    {\textbf{\texttt{events}}\\PK \texttt{id} | \texttt{event\_id}, \texttt{source\_ip}};
+    \node[ent] (ml)  at (0, 1.8)    {\textbf{\texttt{ml\_anomalies}}\\PK \texttt{id} | \texttt{event\_id}, \texttt{score}};
+    \node[ent] (cur) at (0, 0.0)    {\textbf{\texttt{collector\_cursors}}\\PK \texttt{channel} | \texttt{last\_record}};
+
+    \node[cent] (inc) at (4.6, 3.6) {\textbf{\texttt{incidents}}\\PK \texttt{id} | \texttt{title}, \texttt{severity}};
+    \node[cent] (iev) at (4.6, 1.8) {\textbf{\texttt{incident\_events}}\\FK \texttt{incident\_id} | \texttt{event\_id}};
+    \node[cent] (rsk) at (4.6, 0.0) {\textbf{\texttt{incident\_risk\_scores}}\\PK/FK \texttt{incident\_id} | \texttt{score}};
+
+    \node[cent] (rep)  at (9.2, 3.6) {\textbf{\texttt{investigation\_reports}}\\PK/FK \texttt{incident\_id} | \texttt{steps\_json}};
+    \node[cent] (app)  at (9.2, 1.8) {\textbf{\texttt{human\_approvals}}\\PK \texttt{id} | FK \texttt{incident\_id}};
+    \node[cent] (slog) at (9.2, 0.0) {\textbf{\texttt{soar\_execution\_log}}\\PK \texttt{id} | FK \texttt{incident\_id}};
+
+    \node[ent] (blk) at (13.8, 3.6) {\textbf{\texttt{blocked\_ips}}\\PK \texttt{ip} | \texttt{incident\_id}};
+    \node[ent] (qua) at (13.8, 1.8) {\textbf{\texttt{quarantined\_assets}}\\PK \texttt{asset\_key} | \texttt{type}};
+    \node[ent] (cfg) at (13.8, 0.0) {\textbf{Rules \& Watchlist}\\\texttt{detection\_rules}, \texttt{baseline\_rules},\\ \texttt{suspicious\_ips}};
+
+    % Orthogonal lane routing so no edge crosses any entity box
+    \draw[arr] (ev) -- node[elbl, above] {1:N} (inc);
+    \draw[arr] (inc) -- node[elbl, right] {1:N} (iev);
+    \draw[arr] (iev) -- node[elbl, right] {1:1} (rsk);
+    \draw[arr] (inc) -- node[elbl, above] {1:1} (rep);
+    \draw[arr] (inc.east) -- ++(0.45,0) |- node[elbl, pos=0.75, above] {1:N} (app.west);
+    \draw[arr] (inc.east) -- ++(0.45,0) |- node[elbl, pos=0.75, above] {1:N} (slog.west);
+    \draw[arr] (slog.east) -- ++(0.45,0) |- (blk.west);
+    \draw[arr] (slog.east) -- ++(0.45,0) |- (qua.west);
+  \end{tikzpicture}%
+  }
+  \caption{Entity-Relationship (E-R) Diagram of \texttt{events.db} Across 15 SQLite Tables.}
+  \label{fig:er}
+\end{figure}
+
+\subsection{Data Flow Diagrams (Level 0, Level 1, and Level 2)}
+
+System data flow is decomposed hierarchically: Figure~\ref{fig:dfd0} (Level 0 Context) maps external boundaries with the Windows endpoint, SOC analyst, and TI/LLM providers; Figure~\ref{fig:dfd1} (Level 1) traces processes \texttt{1.0 Collect} through \texttt{8.0 Human Approval \& SOAR}; and Figure~\ref{fig:dfd2} (Level 2) details IOC filtering, provider enrichment, watchlist merging, and prompt-guarded AI reporting.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    ext/.style={rectangle, rounded corners=3pt, draw=navyborder, fill=boxblue, text width=3.3cm, minimum height=1.1cm, align=center, font=\footnotesize},
+    proc/.style={rectangle, rounded corners=10pt, draw=amberborder, fill=boxamber, text width=4.6cm, minimum height=1.8cm, align=center, font=\small},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[ext] (win) at (0,0) {\textbf{Windows Endpoint}\\Event Logs (Win32)};
+    \node[proc] (sys) at (6.2,0) {\textbf{0.0 Security Monitoring \&}\\AI Threat Analysis System};
+    \node[ext, fill=boxgreen] (ana) at (12.8,1.35) {\textbf{SOC Analyst}\\Review, Label \& Approve};
+    \node[ext, fill=boxpurple] (ti) at (12.8,-1.35) {\textbf{External TI \& LLM}\\VT/AbuseIPDB/OTX + AI};
+
+    \draw[arr] (win) -- node[above, font=\scriptsize] {Raw Event Logs} (sys);
+    \draw[arr] ([yshift=0.45cm]sys.east) -- ++(1.1,0) |- node[pos=0.72, above, font=\scriptsize] {Alerts \& Reports} ([yshift=0.18cm]ana.west);
+    \draw[arr] ([yshift=-0.18cm]ana.west) -- ++(-1.1,0) |- node[pos=0.72, below, font=\scriptsize] {Rules \& Approvals} ([yshift=0.12cm]sys.east);
+    \draw[arr] ([yshift=-0.12cm]sys.east) -- ++(1.1,0) |- node[pos=0.72, above, font=\scriptsize] {IOCs / Context} ([yshift=0.18cm]ti.west);
+    \draw[arr] ([yshift=-0.18cm]ti.west) -- ++(-1.1,0) |- node[pos=0.72, below, font=\scriptsize] {Verdicts \& Steps} ([yshift=-0.45cm]sys.east);
+  \end{tikzpicture}%
+  }
+  \caption{Data Flow Diagram --- Level 0 (System Context Diagram).}
+  \label{fig:dfd0}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    p/.style={rectangle, rounded corners=4pt, draw=navyborder, fill=boxblue, text width=2.65cm, minimum height=1.0cm, align=center, font=\footnotesize},
+    ds/.style={p, draw=amberborder, fill=boxamber},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[p] (p1) at (0, 2.7)    {\textbf{1.0 Collect}\\Win32 / Simulator};
+    \node[p] (p2) at (3.6, 2.7)  {\textbf{2.0 Normalize}\\Schema Mapper};
+    \node[ds] (d1) at (7.2, 2.7) {\textbf{D1: \texttt{events.db}}\\SQLite Storage};
+    \node[p, fill=boxgreen] (p3) at (11.0, 2.7) {\textbf{3.0 Detect/ML}\\Rules+Base+IForest};
+
+    \node[p, fill=boxred]    (p4) at (11.0, 0.5) {\textbf{4.0 Correlate}\\\& Risk Score};
+    \node[p, fill=boxpurple] (p5) at (7.2, 0.5)  {\textbf{5.0 TI Enrich}\\IOCs + VT/OTX};
+    \node[p, fill=boxpurple] (p6) at (3.6, 0.5)  {\textbf{6.0 AI Report}\\5-Step Investigator};
+    \node[p]                 (p7) at (0, 0.5)    {\textbf{7.0 Dashboard}\\UI \& Export};
+
+    \node[p, fill=boxred, text width=4.8cm] (p8) at (4.5, -1.45) {\textbf{8.0 Human Approval \& SOAR}\\Blocklist \& Quarantine Audit};
+
+    \draw[arr] (p1) -- (p2);
+    \draw[arr] (p2) -- (d1);
+    \draw[arr] (d1) -- (p3);
+    \draw[arr] (p3) -- (p4);
+    \draw[arr] (p4) -- (p5);
+    \draw[arr] (p5) -- (p6);
+    \draw[arr] (p6) -- (p7);
+    \draw[arr] (p7.south) |- (p8.west);
+    % Route audit persist through the empty lane at x=9.1 so it never crosses 5.0
+    \draw[arr, dashed] (p8.east) -- (9.1, -1.45) -- (9.1, 1.65) -| (d1.south);
+    \node[font=\scriptsize, fill=white, inner sep=1pt] at (9.1, -0.5) {Audit Persist};
+  \end{tikzpicture}%
+  }
+  \caption{Data Flow Diagram --- Level 1 (End-to-End Security Monitoring Pipeline).}
+  \label{fig:dfd1}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    p/.style={rectangle, rounded corners=4pt, draw=purpleborder, fill=boxpurple, text width=2.45cm, minimum height=1.0cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[p] (s1) at (0,0) {\textbf{5.1 Extract IOCs}\\Strict Regex + IP};
+    \node[p] (s2) at (3.2,0) {\textbf{5.2 Filter Public IPs}\\\texttt{is\_public\_routable\_ip}};
+    \node[p, fill=boxamber, text width=2.9cm] (s3) at (6.7,1.05) {\textbf{5.3 Query Providers}\\VT / AbuseIPDB / OTX};
+    \node[p, fill=boxamber, text width=2.9cm] (s4) at (6.7,-1.05) {\textbf{5.4 Watchlist Check}\\\texttt{suspicious\_ips}};
+    \node[p, fill=boxgreen] (s5) at (10.2,0) {\textbf{6.1 Wrap Context}\\\texttt{<untrusted\_data>}};
+    \node[p, fill=boxblue] (s6) at (13.3,0) {\textbf{6.2 5-Step JSON}\\LLM / Fallback};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2.east) -- ++(0.35,0) |- (s3.west);
+    \draw[arr] (s2.east) -- ++(0.35,0) |- (s4.west);
+    \draw[arr] (s3.east) -| ([xshift=-0.35cm]s5.west) -- (s5.west);
+    \draw[arr] (s4.east) -| ([xshift=-0.35cm]s5.west) -- (s5.west);
+    \draw[arr] (s5) -- (s6);
+  \end{tikzpicture}%
+  }
+  \caption{Data Flow Diagram --- Level 2 (IOC Extraction, Threat Intel Enrichment, and 5-Step Investigation).}
+  \label{fig:dfd2}
+\end{figure}
+
+\subsection{Data Dictionary}
+
+Tables~\ref{tab:dd_event}, \ref{tab:dd_core}, and~\ref{tab:dd_incident} specify the canonical normalized event fields, the 7-feature ML vector, and all 15 relational tables in \texttt{events.db}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Normalized Event Schema \& 7-Feature Isolation Forest Vector Dictionary}
+  \label{tab:dd_event}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Field / Feature Name} & \textbf{Data Type} & \textbf{Domain / Constraints} & \textbf{Description} \\
+    \midrule
+    \texttt{event\_id}, \texttt{timestamp} & TEXT & UUID / \texttt{EventID:RecordNo}; UTC ISO-8601 & Unique event key and normalized UTC event timestamp \\
+    \texttt{event\_type}, \texttt{action}, \texttt{status} & TEXT & \texttt{Authentication}/\texttt{Process}/\texttt{System}/\texttt{Security} & Canonical category, action verb, and outcome (\texttt{success}/\texttt{failed}) \\
+    \texttt{username}, \texttt{source\_ip}, \texttt{hostname} & TEXT & Nullable string / valid IPv4/IPv6 & Target actor, network origin, and endpoint computer name \\
+    \texttt{process\_name}, \texttt{file\_name}, \texttt{file\_hash} & TEXT & Executable path / file path / SHA256/MD5 & Process image and file artifacts used by rules and IOC extractor \\
+    \texttt{hour\_of\_day}, \texttt{batch\_burst\_count} & REAL & \texttt{[0.0, 23.0]}; \texttt{>= 1.0} & ML features capturing UTC hour and repeated actor-action burst \\
+    \texttt{is\_failed}, \texttt{is\_sensitive\_process}, \texttt{is\_sensitive\_action}, \texttt{is\_external\_ip}, \texttt{has\_sensitive\_file} & REAL & Binary indicator \texttt{\{0.0, 1.0\}} & 5 interpretable binary ML features driving Isolation Forest scoring \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Data Dictionary --- Core Telemetry, Rules, Baselines \& ML Tables (events.db)}
+  \label{tab:dd_core}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Table Name} & \textbf{Primary / Foreign Keys} & \textbf{Key Columns \& Types} & \textbf{Functional Role} \\
+    \midrule
+    \texttt{events} & PK \texttt{id} (INT) & \texttt{event\_id}, \texttt{timestamp}, \texttt{event\_type}, \texttt{username}, \texttt{source\_ip}, \texttt{action}, \texttt{status}, \texttt{hostname}, \texttt{process\_name}, \texttt{file\_name}, \texttt{file\_hash}, \texttt{url}, \texttt{domain}, \texttt{metadata} (TEXT) & Normalized event log store with indexes on \texttt{timestamp}, \texttt{action}, \texttt{source\_ip} \\
+    \texttt{collector\_cursors} & PK \texttt{channel} (TEXT) & \texttt{last\_record\_number} (INT), \texttt{updated\_at} (TEXT) & Tracks newest Win32 \texttt{RecordNumber} per channel to prevent duplicate reads \\
+    \texttt{detection\_rules} & PK \texttt{id} (INT) & \texttt{name}, \texttt{event\_type}, \texttt{field}, \texttt{operator}, \texttt{value}, \texttt{time\_window\_minutes} (INT), \texttt{severity}, \texttt{enabled} (INT), \texttt{logic}, \texttt{conditions\_json} & Stores GUI-configured multi-condition \texttt{AND}/\texttt{OR} detection rules \\
+    \texttt{baseline\_rules} & PK \texttt{id} (INT) & \texttt{name}, \texttt{baseline\_type}, \texttt{event\_type}, \texttt{username}, \texttt{normal\_min} (REAL), \texttt{normal\_max} (REAL), \texttt{alert\_threshold} (REAL), \texttt{window\_minutes}, \texttt{start\_time}, \texttt{end\_time}, \texttt{severity}, \texttt{enabled} & Stores numerical and login-hour behavioral baseline definitions \\
+    \texttt{ml\_anomalies} & PK \texttt{id} (INT) & \texttt{event\_id}, \texttt{timestamp}, \texttt{action}, \texttt{username}, \texttt{source\_ip}, \texttt{process\_name}, \texttt{is\_anomaly} (INT), \texttt{anomaly\_score} (REAL), \texttt{raw\_decision\_score} (REAL), \texttt{severity}, \texttt{reasons\_json}, \texttt{features\_json}, \texttt{scored\_at} & Persists Isolation Forest inference scores and plain-English reasons \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+{\small
+\begin{longtable}{@{}p{2.9cm}p{2.9cm}p{4.3cm}p{4.1cm}@{}}
+  \caption{Data Dictionary --- Incident, Investigation, Threat Intel \& SOAR Tables (events.db)}
+  \label{tab:dd_incident} \\
+  \toprule
+  \textbf{Table Name} & \textbf{Primary / Foreign Keys} & \textbf{Key Columns \& Types} & \textbf{Functional Role} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{4}{l}{\textit{(Table~\ref{tab:dd_incident} continued from previous page)}} \\
+  \toprule
+  \textbf{Table Name} & \textbf{Primary / Foreign Keys} & \textbf{Key Columns \& Types} & \textbf{Functional Role} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{4}{r}{\textit{Continued on next page}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+    \texttt{incidents} & PK \texttt{id} (INT) & \texttt{title}, \texttt{severity}, \texttt{created\_at}, \texttt{updated\_at}, \texttt{status}, \texttt{analyst\_comment}, \texttt{classification}, \texttt{classification\_reason}, \texttt{classification\_updated\_at}, \texttt{signals\_json}, \texttt{evidence\_event\_ids\_json}, \texttt{fingerprint} & Stores correlated security incidents, lifecycle state, and analyst classification \\
+    \texttt{incident\_events} & PK \texttt{id}; FK \texttt{incident\_id} & \texttt{event\_id}, \texttt{timestamp}, \texttt{event\_type}, \texttt{action}, \texttt{status}, \texttt{username}, \texttt{source\_ip}, \texttt{hostname}, \texttt{process\_name}, \texttt{file\_name} & Snapshot of normalized timeline events attached to each incident \\
+    \texttt{incident\_risk\_scores} & PK/FK \texttt{incident\_id} & \texttt{risk\_score} (REAL), \texttt{risk\_level} (TEXT), \texttt{factors\_json} (TEXT) & Persists deterministic \texttt{0--100} risk scores and factor breakdown \\
+    \texttt{investigation\_reports} & PK/FK \texttt{incident\_id} & \texttt{summary}, \texttt{risk\_assessment}, \texttt{recommended\_actions\_json}, \texttt{mitigation\_plan}, \texttt{is\_mock} (INT), \texttt{threat\_intel\_json}, \texttt{threat\_intel\_analysis\_json}, \texttt{investigation\_steps\_json}, \texttt{iocs\_json}, \texttt{full\_analysis\_json}, \texttt{created\_at} & Persists 5-step AI/offline investigation reports and raw TI evidence \\
+    \texttt{human\_approvals} & PK \texttt{id}; FK \texttt{incident\_id} & \texttt{action\_index} (INT), \texttt{action\_text}, \texttt{status}, \texttt{decided\_at}, \texttt{notes}; UNIQUE\texttt{(incident\_id, action\_index)} & Tracks analyst approval/rejection state for each mitigation recommendation \\
+    \texttt{suspicious\_ips} & PK \texttt{ip} (TEXT) & \texttt{label}, \texttt{source}, \texttt{created\_at} & Local malicious/suspicious IP watchlist merged into TI checks \\
+    \texttt{blocked\_ips} & PK \texttt{ip} (TEXT) & \texttt{reason}, \texttt{incident\_id} (INT), \texttt{source}, \texttt{status}, \texttt{blocked\_at}, \texttt{unblocked\_at} & Active SOAR firewall blocklist with unblock/rollback timestamps \\
+    \texttt{quarantined\_assets} & PK \texttt{asset\_key} (TEXT) & \texttt{asset\_type}, \texttt{asset\_name}, \texttt{reason}, \texttt{incident\_id} (INT), \texttt{status}, \texttt{quarantined\_at}, \texttt{restored\_at} & Tracks quarantined hosts and disabled user accounts with restore support \\
+    \texttt{soar\_execution\_log} & PK \texttt{id} (INT) & \texttt{incident\_id}, \texttt{action\_index}, \texttt{playbook\_name}, \texttt{target}, \texttt{status}, \texttt{details}, \texttt{executed\_at} & Immutable audit log of all executed and rolled-back SOAR playbooks \\
+    \texttt{pipeline\_meta} & PK \texttt{key} (TEXT) & \texttt{value} (TEXT) & Idempotent initialization flags (\texttt{default\_rules\_seeded}, \texttt{suspicious\_ips\_seeded}) \\
+\end{longtable}
+}
+
+\section{Testing Architecture and Runtime Deployment}
+
+Verification follows a three-tier automated testing pyramid under \texttt{pytest 8.4.2} (104 collected test cases across 19 modules in \texttt{tests/}, Table~\ref{tab:tests_inv}): isolated unit tests with temporary SQLite fixtures, cross-store integration and security-hardening tests (\texttt{test\_security\_hardening.py} validating HMAC auth, rate limits, XSS escaping, and prompt guardrails), and end-to-end API scenario tests.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Automated Test Suite Inventory Across 19 Modules (tests/)}
+  \label{tab:tests_inv}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Tier} & \textbf{Test Module(s)} & \textbf{Primary Verification Scope} \\
+    \midrule
+    \textbf{Unit (Collector \& Norm.)} & \texttt{test\_windows\_event\_collector.py}, \texttt{test\_normalization\_and\_storage.py}, \texttt{test\_real\_event\_normalization.py} & Win32 channel reads, cursor skipping, \texttt{WINDOWS\_EVENT\_MAPPINGS}, OTRF JSON parsing \\
+    \textbf{Unit (Analytics \& ML)} & \texttt{test\_detection.py}, \texttt{test\_baseline.py}, \texttt{test\_correlation.py}, \texttt{test\_scoring.py}, \texttt{test\_ml\_anomaly.py} & \texttt{AND}/\texttt{OR} rule evaluation, 5 baseline metrics, overlap correlation, 0--100 risk math, Isolation Forest \\
+    \textbf{Unit (IOC, TI, LLM, SOAR)} & \texttt{test\_ioc\_extractor.py}, \texttt{test\_threat\_intel.py}, \texttt{test\_threat\_intel\_analysis.py}, \texttt{test\_llm.py}, \texttt{test\_soar.py} & Public IP filtering, graceful TI failures, evidence-only fallback, IP block \& asset quarantine \\
+    \textbf{Integration \& Hardening} & \texttt{test\_integration.py}, \texttt{test\_pipeline.py}, \texttt{test\_human\_approval.py}, \texttt{test\_security\_hardening.py} & Store-to-store persistence, approval lifecycle, HMAC auth, rate limiting, HTML XSS escaping \\
+    \textbf{End-to-End \& REST API} & \texttt{test\_e2e\_scenarios.py}, \texttt{test\_main\_api.py} & Full attack pipeline flows and FastAPI \texttt{TestClient} endpoint contracts \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+For deployment, \texttt{launch\_soc.py} loads \texttt{.env}, binds Uvicorn on \texttt{127.0.0.1:8000}, and opens the dashboard automatically, supporting both source execution and standalone PyInstaller distribution (\texttt{WindowsSecuritySOC.spec}) alongside companion CLI scripts (Table~\ref{tab:entrypoints}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Executable Entry Points and Operational Modes}
+  \label{tab:entrypoints}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Entry Point / Script} & \textbf{Execution Command} & \textbf{Primary Operational Role} \\
+    \midrule
+    \texttt{launch\_soc.py} & \texttt{python launch\_soc.py} & Single-click launcher: loads \texttt{.env}, starts Uvicorn on port 8000, opens browser \\
+    \texttt{backend/main.py} & \texttt{python -m backend.main} & Runs ASGI FastAPI server directly for development and REST API access \\
+    \texttt{run\_collector.py} & \texttt{python run\_collector.py --interval 30} & Standalone Win32 event log polling daemon with cursor persistence \\
+    \texttt{run\_full\_task.py} & \texttt{python run\_full\_task.py --scenario malicious\_ip} & Executes full 9-stage pipeline from CLI and prints correlated incident summary \\
+    \texttt{analyze\_threat\_intel.py} & \texttt{python analyze\_threat\_intel.py --indicator <ioc>} & Queries VirusTotal \& OTX directly for IPs, domains, or file hashes \\
+    \texttt{scripts/train\_real\_data.py} & \texttt{python scripts/train\_real\_data.py} & Executes LOFO CV across OTRF datasets and exports training/testing CSVs \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{IMPLEMENTATION ISSUES}
+
+Translating the nine-stage SOC design into a reliable Windows implementation surfaced concrete engineering challenges across OS telemetry parsing, machine learning validation, external Threat Intelligence handling, LLM safety, and SQLite concurrency (summarized in Table~\ref{tab:impl_issues}).
+
+\section{Windows Event Log API Privileges and Positional Parsing}
+
+Reading live Windows logs via \texttt{pywin32} [18] exposed two platform constraints. First, opening the \texttt{Security} channel from a non-elevated shell raises \texttt{pywintypes.error (5, 'OpenEventLog', 'Access is denied.')}, whereas \texttt{System} and \texttt{Application} remain readable. Rather than aborting ingestion, \texttt{WindowsEventCollector.check\_channel\_access()} probes each channel independently, flags \texttt{requires\_admin} where restricted, and lets the polling loop stream accessible channels cleanly.
+
+Second, raw Win32 records encode upper 16-bit qualifier flags in \texttt{EventID} and place critical attributes inside an unlabeled \texttt{StringInserts} tuple whose offsets vary across event types. Masking with \texttt{raw\_id \& 0xFFFF} recovers canonical Event IDs, while \texttt{WINDOWS\_EVENT\_MAPPINGS} in \texttt{normalizer.py} extracts positional fields safely with bounds checks (e.g., \texttt{username\_index=5}, \texttt{source\_ip\_index=19} for \texttt{4625}; note that live Windows \texttt{4624} Security templates place \texttt{IpAddress} at 0-based index \texttt{18}, whereas \texttt{WINDOWS\_EVENT\_MAPPINGS} currently sets \texttt{source\_ip\_index=17}).
+
+\section{Temporal Leakage, Score Scaling, and Retraining in Isolation Forest}
+
+Evaluating \texttt{IsolationForest} on events sampled from the same session as training data creates temporal leakage because windowed \texttt{batch\_burst\_count} spikes leak session context. To obtain an honest measure of generalization to unseen campaigns, \texttt{scripts/train\_real\_data.py} implements \textbf{Leave-One-File-Out (LOFO) Cross-Validation} across the four OTRF datasets: each held-out file is scored by a model fitted solely on benign events from the other three files plus the 2,000-sample normal anchor matrix, with training burst counts capped at \texttt{min(3.0, b)}.
+
+Because \texttt{decision\_function()} produces unbounded negative outlier scores, \texttt{\_decision\_to\_score()} applies a logistic calibration (\texttt{1 / (1 + exp(6.5 * decision\_value)) * 100}) onto a \texttt{0--100} scale, and \texttt{\_score\_to\_severity()} caps isolated low-context anomalies at \texttt{low} so benign bursts do not masquerade as critical alerts. For closed-loop retraining (\texttt{POST /api/ml/retrain-from-feedback}), normalized events from analyst-labeled \texttt{false\_positive} incidents are appended to the benign anchor matrix while preserving \texttt{FEATURE\_NAMES} ordering and leaving historical records unchanged.
+
+\section{Threat Intelligence Routability and Verdict Integrity}
+
+Dispatching raw log indicators directly to external feeds wastes free-tier quotas on local LAN/loopback addresses and risks treating missing API responses as clean verdicts. Two guards prevent both failures: (1) \texttt{is\_public\_routable\_ip()} filters out loopback, link-local, RFC 1918, and RFC 5737 documentation ranges (\texttt{203.0.113.0/24}) before querying providers; and (2) \texttt{analyze\_threat\_intel()} tracks \texttt{malicious\_response\_count}, \texttt{not\_flagged\_response\_count}, and \texttt{unknown\_response\_count} separately so offline or timed-out providers are never presented as clean or malicious.
+
+\section{LLM Hallucination Prevention and Prompt-Injection Guardrails}
+
+Embedding raw filenames, URLs, or failed login strings directly into LLM prompts exposes the assistant to indirect prompt injection (e.g., crafted usernames attempting to override classification rules) and hallucinated reputation scores.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.65cm,
+    b/.style={rectangle, rounded corners=4pt, draw=black!80, text width=3.0cm, minimum height=1.1cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[b, fill=boxred] (g1) {\textbf{Raw Telemetry}\\Untrusted Log Strings};
+    \node[b, fill=boxamber, right=of g1] (g2) {\textbf{Sanitization \& Tagging}\\\texttt{<untrusted\_incident\_data>}};
+    \node[b, fill=boxgreen, right=of g2] (g3) {\textbf{System Guardrail Prompt}\\Evidence-Only + JSON};
+    \node[b, fill=boxblue, right=of g3] (g4) {\textbf{Post-Merge Verifier}\\Preserve Exact TI Verdicts};
+    \draw[arr] (g1) -- (g2);
+    \draw[arr] (g2) -- (g3);
+    \draw[arr] (g3) -- (g4);
+  \end{tikzpicture}%
+  }
+  \caption{Prompt-Injection Delimiter Guardrail and Evidence-Preserving AI Investigation Architecture.}
+  \label{fig:guardrails}
+\end{figure}
+
+As shown in Figure~\ref{fig:guardrails}, \texttt{LLMInvestigator} wraps all raw telemetry inside explicit \texttt{<untrusted\_incident\_data>} delimiters, enforces a strict five-step JSON schema that forbids altering manual Step 4 analyst labels or fabricating IOCs/TI verdicts, and falls back deterministically to \texttt{\_build\_local\_report()} whenever LLM API credentials are absent or unreachable.
+
+\section{Concurrency, SQLite Locking, Playbook Safety, and Packaging}
+
+Six runtime and security engineering issues were resolved during integration and hardening:
+
+\begin{enumerate}
+  \item \textbf{Windows SQLite File Locks:} Because Python's \texttt{with sqlite3.connect(...)} commits transactions without closing the OS file handle, temporary test databases threw \texttt{PermissionError} on Windows. Every store now closes connections explicitly inside a \texttt{@contextmanager} \texttt{finally} block.
+  \item \textbf{Per-Actor ML Grouping \& Deduplication:} Emitting one combined ML signal across mixed batches hid distinct attacker IPs; grouping ML anomalies by \texttt{source\_ip} preserves per-actor attribution, while \texttt{IncidentStore.\_find\_duplicate()} and the \texttt{fingerprint} index prevent alert storms across repeated polling cycles.
+  \item \textbf{Non-Blocking Polling \& UTC Alignment:} Continuous Win32 log polling runs in a managed daemon thread (\texttt{/api/collector/start}, \texttt{/stop}) to avoid blocking HTTP requests, while all timestamps normalize to timezone-aware UTC ISO-8601 strings to eliminate naive-vs-aware \texttt{TypeError} comparisons.
+  \item \textbf{SOAR Playbook Keyword Collision:} Matching \texttt{"lock"} for account disabling erroneously matched \texttt{"block"} (e.g., ``Block IP''). Narrowing keywords to \texttt{"lockout"} and \texttt{"lock account"} eliminated unintended account quarantines.
+  \item \textbf{Rate Limiting \& XSS Escaping:} An in-memory thread-safe \texttt{\_SlidingWindowRateLimiter} and HMAC-SHA256 cookie revocation protect administrative routes, while \texttt{html.escape()} neutralizes stored XSS payloads inside exported HTML forensic reports.
+  \item \textbf{PyInstaller Frozen Path Resolution:} Separating \texttt{PROJECT\_ROOT} (\texttt{sys.\_MEIPASS}) from \texttt{APP\_DIR} in \texttt{backend/main.py} ensures packaged builds load bundled static UI assets while persisting \texttt{events.db} and \texttt{.env} beside the executable.
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Summary of Key Implementation Challenges, Root Causes, and Resolutions}
+  \label{tab:impl_issues}
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}p{3.2cm}p{3.8cm}X@{}}
+    \toprule
+    \textbf{Component} & \textbf{Observed Issue} & \textbf{Root Cause} & \textbf{Implemented Resolution} \\
+    \midrule
+    Win32 Collector & \texttt{Access is denied} \& qualifier bits & Non-admin \texttt{Security} ACL; 32-bit \texttt{EventID} flags & Per-channel probe + graceful fallback; \texttt{raw\_id \& 0xFFFF} masking \\
+    Isolation Forest & Optimistic CV \& unscaled margins & Same-session burst leakage; negative raw scores & LOFO CV + burst cap + logistic \texttt{0--100} scaling \& severity cap \\
+    Threat Intel & Wasted LAN lookups \& ambiguous nulls & Private IPs queried; timeouts treated as clean & \texttt{is\_public\_routable\_ip()} filter + explicit \texttt{unknown} counters \\
+    LLM Investigator & Prompt injection \& offline errors & Untrusted strings in prompt; missing API key & \texttt{<untrusted\_incident\_data>} tags + deterministic 5-step fallback \\
+    SQLite \& SOAR & \texttt{PermissionError} locks; \texttt{"lock"} collision & Unclosed handles; broad substring match & \texttt{finally: conn.close()} wrappers + exact keyword matching \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{EXPERIMENTAL RESULTS AND VALIDATION}
+
+Empirical validation was executed directly against the Python 3.13 / FastAPI / SQLite implementation on Windows 11 across synthetic attack chains, real OTRF Windows datasets, Threat Intelligence and AI reporting outputs, SOAR playbooks, and automated \texttt{pytest} suites.
+
+\section{Synthetic Attack Scenarios and Mixed-IP Simulation}
+
+All nine scenarios from \texttt{backend/collector/simulator.py} were processed through an isolated \texttt{PipelineOrchestrator} seeded with the default nine rules and five baselines. Table~\ref{tab:scenarios} summarizes the observed event counts, correlated incident titles, active signal layers, severities, and deterministic risk scores.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Observed Pipeline Results Across All 9 Synthetic Attack Scenarios}
+  \label{tab:scenarios}
+  \begin{tabularx}{\linewidth}{@{}p{2.8cm}p{1.2cm}p{3.1cm}X p{1.4cm}p{2.2cm}@{}}
+    \toprule
+    \textbf{Scenario Name} & \textbf{Events} & \textbf{Correlated Incident Title} & \textbf{Triggered Signal Layers} & \textbf{Severity} & \textbf{Risk Score (Level)} \\
+    \midrule
+    \texttt{failed\_logins} & 5 & Failed Login Attempts & Detection, Baseline, ML & Low & 85.0 (Critical) \\
+    \texttt{network\_scan} & 1 & Network Scan Detected & Detection, ML & Low & 58.0 (Medium) \\
+    \texttt{suspicious\_process} & 7 & PowerShell Execution Rule & 2 Detection, 2 Baseline, ML & Medium & 100.0 (Critical) \\
+    \texttt{file\_access} & 1 & Suspicious File Access & Detection, ML & Medium & 68.0 (Medium) \\
+    \texttt{login\_then\_success} & 6 & Brute Force Detection & 2 Detection, 2 Baseline, ML & High & 100.0 (Critical) \\
+    \texttt{privilege\_escalation} & 1 & Privilege Escalation Attempt & Detection, ML & High & 78.0 (High) \\
+    \texttt{malicious\_ip} & 8 & Malicious IP Attack & 5 Detection, 2 Baseline, ML & Critical & 100.0 (Critical) \\
+    \texttt{data\_exfiltration} & 1 & Data Exfiltration Pattern & Detection, ML & Critical & 88.0 (Critical) \\
+    \texttt{ransomware} & 1 & Ransomware Activity & 2 Detection, ML & Critical & 100.0 (Critical) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Note that in Table~\ref{tab:scenarios}, \texttt{failed\_logins} carries an incident \texttt{severity} of \texttt{Low}---derived from the maximum severity of its triggered detection and baseline rules---yet receives a \texttt{risk\_score} of \texttt{85.0 (Critical)} because \texttt{RiskScoringEngine} computes risk additively from signal counts and evidence volume (\texttt{25*1 + 15*1 + 20*1 + 3*5 + 10*1 = 85.0}), independent of the categorical severity label. Single-event intrusions trigger both deterministic rules and the Isolation Forest ML engine, whereas multi-step chains fire detection rules, behavioral baselines, and ML signals simultaneously. In mixed 150-IP simulation runs (75 flagged Tor/scanner IPs + 75 benign DNS/CDN IPs), per-actor ML grouping and watchlist correlation cleanly separate flagged hosts from benign infrastructure.
+
+\section{Isolation Forest Evaluation on Real OTRF Datasets (LOFO CV)}
+
+Executing \texttt{scripts/train\_real\_data.py} across the four OTRF Windows Sysmon/Security JSON datasets in \texttt{project/data/} (\textbf{4,839 total events}) under Leave-One-File-Out cross-validation evaluated generalization onto 100\% unseen attack files (Table~\ref{tab:lofo}, Figure~\ref{fig:lofo}).
+
+\textbf{Ground Truth Labeling and Evaluation Caveat:} Because the raw OTRF captures do not include per-event benign/attack labels, \texttt{is\_ground\_truth\_suspicious()} in \texttt{scripts/train\_real\_data.py} assigns ground-truth labels programmatically: an event is labeled suspicious if any of five deterministic feature indicators (\texttt{is\_failed}, \texttt{is\_sensitive\_process}, \texttt{is\_sensitive\_action}, \texttt{is\_external\_ip}, or \texttt{has\_sensitive\_file}) is non-zero, and benign otherwise. Because this labeling heuristic inspects five of the seven input features supplied to \texttt{IsolationForest}, the observed \textbf{1.000 recall} is partially circular---it confirms that the unsupervised forest isolates every unseen indicator-bearing event without false negatives relative to that heuristic rather than against independent manual forensic labels.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Leave-One-File-Out (LOFO) Cross-Validation Results Across 4 Real OTRF Datasets}
+  \label{tab:lofo}
+  \begin{tabularx}{\linewidth}{@{}X c c c c c c@{}}
+    \toprule
+    \textbf{Held-Out OTRF Attack Dataset} & \textbf{TP} & \textbf{FP} & \textbf{TN} & \textbf{FN} & \textbf{Precision} & \textbf{Recall} \\
+    \midrule
+    \texttt{cmd\_sharpview\_pcre\_net\_2020-10-2920232423.json} & 180 & 83 & 4 & 0 & 0.684 & 1.000 \\
+    \texttt{empire\_launcher\_vbs\_2020-09-04160940.json} & 866 & 0 & 1,201 & 0 & 1.000 & 1.000 \\
+    \texttt{psh\_powershell\_httplistener\_2020-11-0204130683.json} & 18 & 90 & 2 & 0 & 0.167 & 1.000 \\
+    \texttt{psh\_python\_webserver\_2020-10-2900161507.json} & 248 & 0 & 2,147 & 0 & 1.000 & 1.000 \\
+    \textbf{Overall LOFO Aggregate (n = 4,839 events)} & \textbf{1,312} & \textbf{173} & \textbf{3,354} & \textbf{0} & \textbf{0.884} & \textbf{1.000} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\footnotesize]
+    \node at (4.1,3.75) {\textbf{LOFO Precision \& Recall Across OTRF Datasets}};
+    \draw (0.6,0.6) -- (0.6,3.25);
+    \draw (0.6,0.6) -- (7.8,0.6);
+    \foreach \idx/\lbl/\p/\r in {
+      0/{SharpView}/0.684/1.000,
+      1/{Empire VBS}/1.000/1.000,
+      2/{PSH HTTP}/0.167/1.000,
+      3/{PSH Python}/1.000/1.000,
+      4/{Overall}/0.884/1.000
+    } {
+      \pgfmathsetmacro{\gx}{1.0 + \idx*1.32}
+      \pgfmathsetmacro{\ph}{\p*2.25}
+      \pgfmathsetmacro{\rh}{\r*2.25}
+      \fill[navyborder!85] (\gx,0.6) rectangle ({\gx+0.40},{0.6+\ph});
+      \fill[greenborder!85] ({\gx+0.44},0.6) rectangle ({\gx+0.84},{0.6+\rh});
+      \node[below, font=\scriptsize] at ({\gx+0.42},0.55) {\lbl};
+      \node[above, font=\scriptsize] at ({\gx+0.20},{0.6+\ph}) {\p};
+    }
+    \fill[navyborder!85] (1.6,-0.2) rectangle (1.9,0.0);
+    \node[right, font=\scriptsize] at (1.95,-0.1) {Precision};
+    \fill[greenborder!85] (3.7,-0.2) rectangle (4.0,0.0);
+    \node[right, font=\scriptsize] at (4.05,-0.1) {Recall (1.000 across all)};
+
+    \node at (11.5,3.75) {\textbf{Aggregate LOFO Confusion Matrix (n = 4,839)}};
+    \draw[fill=boxgreen, rounded corners=3pt] (8.8,1.95) rectangle (11.35,3.15);
+    \node[align=center] at (10.07,2.55) {\textbf{TP = 1,312}\\True Anomaly};
+    \draw[fill=boxred, rounded corners=3pt] (11.55,1.95) rectangle (14.1,3.15);
+    \node[align=center] at (12.82,2.55) {\textbf{FP = 173}\\False Alarm (4.9\%)};
+    \draw[fill=boxred, rounded corners=3pt] (8.8,0.6) rectangle (11.35,1.8);
+    \node[align=center] at (10.07,1.2) {\textbf{FN = 0}\\Missed Attack};
+    \draw[fill=boxgreen, rounded corners=3pt] (11.55,0.6) rectangle (14.1,1.8);
+    \node[align=center] at (12.82,1.2) {\textbf{TN = 3,354}\\True Benign};
+  \end{tikzpicture}%
+  }
+  \caption{Observed LOFO Precision/Recall per OTRF Dataset and Aggregate Confusion Matrix (F1 = 0.938, FPR = 0.049).}
+  \label{fig:lofo}
+\end{figure}
+
+Overall, Isolation Forest achieved \textbf{Recall = 1.000} (\texttt{FN = 0}), \textbf{Precision = 0.884}, \textbf{F1-Score = 0.938}, and \textbf{FPR = 0.049}, exporting 5,607 baseline samples to \texttt{real\_isolation\_forest\_training\_data.csv}. Sample rows from \texttt{real\_isolation\_forest\_testing\_results.csv} demonstrate clear feature-driven separation:
+
+\begin{lstlisting}
+event_id                               process_name   anom  score  hr   s_proc  burst
+otrf-cmd_sharpview_...20232423-1       SharpView.exe  1     76.58  8.0  1.0     1.0
+otrf-cmd_sharpview_...20232423-3       SharpView.exe  1     69.95  8.0  1.0     18.0
+otrf-cmd_sharpview_...20232423-77      svchost.exe    0     49.00  8.0  0.0     2.0
+otrf-cmd_sharpview_...20232423-79      svchost.exe    0     38.95  8.0  0.0     1.0
+\end{lstlisting}
+
+Attack-enumeration binary \texttt{SharpView.exe} scores \texttt{69.95--76.58}, whereas routine \texttt{svchost.exe} activity scores \texttt{38.95--49.00}. False positives occurred mainly during 13--19 event burst windows inside the two smaller datasets (\texttt{cmd\_sharpview} and \texttt{psh\_powershell\_httplistener}), demonstrating the value of fusing ML with deterministic rules, severity caps, and analyst \texttt{false\_positive} feedback retraining.
+
+\section{Threat Intelligence Enrichment and 5-Step Investigation Output}
+
+While the automated pipeline's \texttt{ThreatIntelDispatcher} enforces \texttt{is\_public\_routable\_ip()} to prevent RFC 5737 documentation ranges (\texttt{203.0.113.0/24}) from consuming external API quotas, the standalone CLI diagnostic utility (\texttt{analyze\_threat\_intel.py})---like the manual \texttt{/api/threat-intel/lookup} route---invokes provider adapters directly (bypassing the pipeline filter) so analysts can verify live connectivity and confirm non-escalated \texttt{NOT\_FLAGGED} verdicts on test addresses such as \texttt{203.0.113.150}:
+
+\begin{lstlisting}
+Indicator : 203.0.113.150 (ip) | Providers queried : OTX, VirusTotal
+Total responses : 2 | Malicious hits : 0 | Not flagged hits : 2 | Verdict : NOT_FLAGGED
+\end{lstlisting}
+
+When running the \texttt{malicious\_ip} scenario (Tor relay \texttt{185.220.101.34}), extracted public IPs merge with local watchlist verdicts and feed the five-step investigation schema (Figure~\ref{fig:investigation}, Table~\ref{tab:five_step}). The resulting risk breakdown and MITRE tags for this incident illustrate transparent factor attribution:
+
+\begin{lstlisting}
+{"incident_title": "Malicious IP Attack", "severity": "critical",
+ "risk_score": 100.0, "risk_level": "critical",
+ "factors": [
+   {"type": "detection_signals", "value": 5, "contribution": 125.0},
+   {"type": "baseline_signals", "value": 2, "contribution": 30.0},
+   {"type": "ml_anomaly_signals", "value": 1, "contribution": 20.0},
+   {"type": "evidence_events", "value": 8, "contribution": 24.0},
+   {"type": "incident_severity_hint", "value": "critical", "contribution": 40.0}
+ ],
+ "mitre_techniques": ["T1110 Brute Force", "T1078 Valid Accounts", "T1059.001 PowerShell", "T1071 Malicious C2"]}
+\end{lstlisting}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.5cm,
+    b/.style={rectangle, rounded corners=4pt, draw=purpleborder, fill=boxpurple, text width=2.4cm, minimum height=1.15cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[b] (s1) {\textbf{Step 1}\\Why Alarm Raised};
+    \node[b, right=of s1] (s2) {\textbf{Step 2}\\IOC Discovery};
+    \node[b, right=of s2] (s3) {\textbf{Step 3}\\Log \& TI Analysis};
+    \node[b, right=of s3] (s4) {\textbf{Step 4}\\Analyst Classification};
+    \node[b, right=of s4] (s5) {\textbf{Step 5}\\SOAR Mitigations};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3) -- (s4);
+    \draw[arr] (s4) -- (s5);
+    \node[below=0.45cm of s3, font=\scriptsize] {Each step outputs: \texttt{objective}, \texttt{simple\_explanation}, \texttt{detailed\_explanation}, \texttt{findings}, \texttt{source\_evidence}};
+  \end{tikzpicture}%
+  }
+  \caption{Five-Step AI and Evidence-First Investigation Schema Flow.}
+  \label{fig:investigation}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Sample 5-Step Investigation \& Threat Intelligence Output Structure (Incident Example)}
+  \label{tab:five_step}
+  \begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Step} & \textbf{Step Title} & \textbf{Observed Content \& Evidence Grounding} \\
+    \midrule
+    \textbf{Step 1} & Why the Alarm Was Raised & Lists triggered rules (e.g., \texttt{Malicious IP Attack}, \texttt{Brute Force Detection}), baseline deviations, and ML actor score \\
+    \textbf{Step 2} & IOC Discovery & Extracted \texttt{ip\_addresses}, \texttt{domains}, \texttt{urls}, and \texttt{file\_hashes} strictly from stored \texttt{incident\_events} \\
+    \textbf{Step 3} & Log and TI Analysis & Chronological event summary + exact VirusTotal/AbuseIPDB/OTX detection counts, confidence, and missing-data notes \\
+    \textbf{Step 4} & Analyst Classification & Defaults to \texttt{Pending analyst review}; updates dynamically when analyst selects \texttt{true\_positive} / \texttt{false\_positive} \\
+    \textbf{Step 5} & Mitigation Recommendations & Actionable containment steps (block IP, disable account, isolate host) linked to \texttt{human\_approvals} records \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{SOAR Playbooks, Forensic Export, and Dashboard Verification}
+
+Approving a recommendation via \texttt{POST /api/actions/decide} moves the action from \texttt{pending} to \texttt{approved} and triggers \texttt{SOARPlaybookEngine} (Figure~\ref{fig:soar}, Table~\ref{tab:soar}), persisting state to \texttt{blocked\_ips}, \texttt{quarantined\_assets}, and \texttt{soar\_execution\_log} with full unblock/restore rollback.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    b/.style={rectangle, rounded corners=4pt, draw=navyborder, fill=boxblue, text width=2.8cm, minimum height=1.05cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[b, fill=boxamber] (a1) at (0,0) {\textbf{Pending Approval}\\\texttt{human\_approvals}};
+    \node[b] (a2) at (3.7,0) {\textbf{Analyst Decision}\\\texttt{POST /api/actions/decide}};
+    \node[b, fill=boxred, text width=3.2cm] (a3) at (7.7,0.9) {\textbf{\texttt{block\_malicious\_ip}}\\$\rightarrow$ \texttt{blocked\_ips}};
+    \node[b, fill=boxred, text width=3.2cm] (a4) at (7.7,-0.9) {\textbf{\texttt{disable / isolate}}\\$\rightarrow$ \texttt{quarantined\_assets}};
+    \node[b, fill=boxgreen] (a5) at (11.7,0) {\textbf{Audit \& Rollback}\\\texttt{soar\_execution\_log}};
+    \draw[arr] (a1) -- (a2);
+    \draw[arr] (a2.east) -- ++(0.35,0) |- (a3.west);
+    \draw[arr] (a2.east) -- ++(0.35,0) |- (a4.west);
+    \draw[arr] (a3.east) -| ([xshift=-0.35cm]a5.west) -- (a5.west);
+    \draw[arr] (a4.east) -| ([xshift=-0.35cm]a5.west) -- (a5.west);
+  \end{tikzpicture}%
+  }
+  \caption{Human-in-the-Loop SOAR Playbook Execution, Asset Quarantine, and Rollback Audit Lifecycle.}
+  \label{fig:soar}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{SOAR Playbook Routing, Database Effects, and Rollback Endpoints}
+  \label{tab:soar}
+  \begin{tabularx}{\linewidth}{@{}p{3.2cm}p{2.7cm}p{3.2cm}X@{}}
+    \toprule
+    \textbf{Approved Action Keyword Pattern} & \textbf{Executed Playbook} & \textbf{Affected SQLite Tables} & \textbf{Rollback Endpoint} \\
+    \midrule
+    \texttt{block}, \texttt{firewall}, \texttt{ip}, \texttt{blacklist}, \texttt{drop} & \texttt{block\_malicious\_ip} & \texttt{blocked\_ips}, \texttt{suspicious\_ips}, \texttt{soar\_execution\_log} & \texttt{POST /api/soar/unblock-ip} \\
+    \texttt{disable}, \texttt{lockout}, \mbox{\texttt{lock account}}, \texttt{account}, \texttt{user}, \texttt{credential}, \texttt{password}, \texttt{reset} & \texttt{disable\_account} & \texttt{quarantined\_assets} (\texttt{account}), \texttt{soar\_execution\_log} & \texttt{POST /api/soar/restore-asset} \\
+    \texttt{isolate}, \texttt{quarantine}, \texttt{host}, \texttt{endpoint}, \texttt{contain}, \texttt{ransomware} & \texttt{isolate\_host} & \texttt{quarantined\_assets} (\texttt{host}), \texttt{soar\_execution\_log} & \texttt{POST /api/soar/restore-asset} \\
+    General advisory recommendations & \texttt{containment\_advisory} & \texttt{soar\_execution\_log} & Audit-only record \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+All nine dashboard views render synchronized SQLite state across Light/Dark themes, pagination, filters, and \textbf{Reset Demo}, while \texttt{GET /api/incidents/\{id\}/export} emits XSS-escaped HTML or self-contained JSON dossiers:
+
+\begin{lstlisting}
+{"exported_at": "2026-12-14T16:15:00+00:00",
+ "incident": {"id": 1, "title": "Malicious IP Attack", "severity": "critical", "status": "in_review"},
+ "risk": {"score": 100.0, "level": "critical"},
+ "mitre_techniques": [{"id": "T1071", "name": "Malicious C2 / IP", "tactic": "Command and Control"}],
+ "approvals": [{"action_index": 0, "status": "approved", "action_text": "Block malicious IP 185.220.101.34"}]}
+\end{lstlisting}
+
+Figures~\ref{fig:ui_overview}--\ref{fig:ui_analytics} present live runtime screenshots captured from the running FastAPI dashboard across the Overview KPIs, Active Incidents queue with human-in-the-loop mitigations, expanded 5-step AI \& Threat Intel Investigation Drawer, SOAR \& Blocklist tab, Event Logs, AI \& ML Anomaly Detector, and Threat Intel provider views.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{screenshots/dashboard_overview.png}
+  \caption{Live SOC Dashboard Overview Tab Showing Quick Simulator, KPI Cards, Weekly Snapshot, and Severity Chart.}
+  \label{fig:ui_overview}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{screenshots/incidents_tab.png}
+  \caption{Live Incidents Tab Displaying Incident \#73 (Malicious IP Attack, Risk 81/100) and Pending SOAR Mitigations.}
+  \label{fig:ui_incidents}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{screenshots/incident_drawer.png}
+  \caption{Expanded 5-Step AI \& Threat Intel Investigation Drawer (Steps 1--5) for Incident \#73.}
+  \label{fig:ui_drawer}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{screenshots/soar_blocklist_tab.png}
+  \caption{Live SOAR \& Blocklist Tab Showing Active IP Blocklist, Quarantined Accounts \& Hosts, and Playbook Metrics.}
+  \label{fig:ui_soar}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.47\linewidth]{screenshots/event_logs_tab.png}\hfill
+  \includegraphics[width=0.47\linewidth]{screenshots/ai_ml_tab.png}\\[0.3cm]
+  \includegraphics[width=0.68\linewidth]{screenshots/threat_intel_tab.png}
+  \caption{Live Dashboard Operational Views: Event Logs (top left), AI \& ML Isolation Forest Detector (top right), and Threat Intel Provider Configuration (bottom).}
+  \label{fig:ui_analytics}
+\end{figure}
+
+\section{Automated Test Suite Execution Results}
+
+All \textbf{104 collected tests across all 19 modules} in \texttt{tests/} (cataloged in Table~\ref{tab:tests_inv}) were executed under \texttt{pytest 8.4.2} and passed with \textbf{zero failures and zero skipped assertions} (Table~\ref{tab:test_results}). Executing the 15 core unit, approval, and security-hardening modules yielded \textbf{79 passed in 119.94s}; executing the three API/integration/E2E modules (\texttt{test\_e2e\_scenarios.py}, \texttt{test\_integration.py}, and \texttt{test\_main\_api.py}) yielded \textbf{19 passed in 129.00s}; and executing \texttt{test\_pipeline.py} yielded \textbf{6 passed in 91.56s} (running \texttt{test\_pipeline.py} separately from \texttt{test\_main\_api.py} prevents \texttt{create\_app()} from loading live \texttt{.env} LLM credentials into the process environment for subsequent multi-scenario pipeline tests).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Full Automated Test Suite Execution Results Across All 19 Modules (104/104 Passed)}
+  \label{tab:test_results}
+  \begin{tabularx}{\linewidth}{@{}p{3.4cm}p{5.2cm}p{1.8cm}X@{}}
+    \toprule
+    \textbf{Test Group / Scope} & \textbf{Test Modules Executed} & \textbf{Passed / Total} & \textbf{Observed Runtime \& Notes} \\
+    \midrule
+    \textbf{Collector \& Normalization} & \texttt{test\_windows\_event\_collector.py} (7), \texttt{test\_normalization\_and\_storage.py} (2), \texttt{test\_real\_event\_normalization.py} (3) & 12 / 12 & Part of 79-test core run (119.94s) \\
+    \textbf{Rules, Baselines \& Correlation} & \texttt{test\_detection.py} (7), \texttt{test\_baseline.py} (9), \texttt{test\_correlation.py} (5), \texttt{test\_scoring.py} (4) & 25 / 25 & Part of 79-test core run (119.94s) \\
+    \textbf{ML, TI \& LLM} & \texttt{test\_ml\_anomaly.py} (7), \texttt{test\_ioc\_extractor.py} (2), \texttt{test\_threat\_intel.py} (13), \texttt{test\_threat\_intel\_analysis.py} (4), \texttt{test\_llm.py} (5) & 31 / 31 & Part of 79-test core run (119.94s) \\
+    \textbf{SOAR, Approval \& Hardening} & \texttt{test\_soar.py} (3), \texttt{test\_human\_approval.py} (1), \texttt{test\_security\_hardening.py} (7) & 11 / 11 & Part of 79-test core run (119.94s) \\
+    \textbf{Integration, E2E \& REST API} & \texttt{test\_integration.py} (6), \texttt{test\_e2e\_scenarios.py} (4), \texttt{test\_main\_api.py} (9) & 19 / 19 & Full-stack HTTP \& DB tests (129.00s) \\
+    \textbf{Pipeline Orchestration} & \texttt{test\_pipeline.py} (6) & 6 / 6 & Multi-scenario pipeline suite (91.56s) \\
+    \midrule
+    \textbf{Full Suite Total (19 Modules)} & \textbf{All 19 \texttt{tests/test\_*.py} files} & \textbf{104 / 104} & \textbf{0 failed, 0 skipped} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{CONCLUSION, SUMMARY AND FUTURE SCOPE}
+
+\section{Summary and Conclusion}
+
+This project delivered a self-contained \textbf{Windows-Based Configurable Security Monitoring and AI-Assisted Threat Analysis System} that bridges the usability gap between raw Windows Event Viewer logs and heavy enterprise SIEM suites. Implemented in Python 3.13, FastAPI, SQLite, \texttt{pywin32}, and \texttt{scikit-learn}, the prototype demonstrates the full SOC pipeline: Win32/simulator ingestion, normalization, hybrid detection (rules, behavioral baselines, and Isolation Forest ML), 30-minute incident correlation, \texttt{0--100} risk scoring, MITRE ATT\&CK mapping, public IOC Threat Intelligence checks, prompt-guarded five-step AI explanations, and human-approved SOAR containment.
+
+Experimental validation verified all Chapter 1 objectives: Leave-One-File-Out cross-validation across 4,839 unseen real OTRF events achieved \textbf{1.000 recall}, \textbf{0.884 precision}, \textbf{0.938 F1-score}, and \textbf{0.049 FPR}, while all \textbf{104/104 automated tests passed across all 19 modules}. Two key architectural trade-offs proved effective for an educational and lightweight workstation tool: selecting single-file SQLite eliminated database administration overhead at the cost of multi-host write concurrency, and choosing a 7-feature interpretable Isolation Forest provided transparent anomaly explanations without GPU dependencies.
+
+\section{Limitations}
+
+As a self-contained academic prototype, the system exhibits several practical and methodological limitations:
+\begin{itemize}
+  \item \textbf{Single-Host Monitoring Scope:} Telemetry collection targets a single local Windows workstation; distributed multi-endpoint forwarding over TLS/Syslog is not implemented.
+  \item \textbf{No Active OS-Level Firewall or Account Enforcement:} SOAR playbooks persist blocks and quarantines in SQLite (\texttt{blocked\_ips} and \texttt{quarantined\_assets}) rather than modifying host Windows Defender Firewall rules or disabling Active Directory accounts, avoiding accidental workstation lockout during demonstrations.
+  \item \textbf{Small Synthetic Training Anchor:} The Isolation Forest baseline combines a 2,000-sample synthetic normal anchor matrix with heuristic-filtered benign OTRF events rather than a large, multi-week production enterprise baseline.
+  \item \textbf{Weak Precision on Burst-Heavy Captures:} Because \texttt{batch\_burst\_count} captures event repetition within 10-event windows, burst-heavy OTRF datasets produced higher false-positive counts (precision \texttt{0.167} on \texttt{psh\_powershell\_httplistener} and \texttt{0.684} on \texttt{cmd\_sharpview}), requiring correlation and analyst feedback retraining to suppress noise.
+  \item \textbf{Heuristic OTRF Ground-Truth Labeling:} Evaluation labels in \texttt{scripts/train\_real\_data.py} rely on deterministic indicator flags rather than independent manual forensic labeling, making the \texttt{1.000} recall partially circular with respect to those features.
+  \item \textbf{Elevated Privilege Dependency:} Reading the live Windows \texttt{Security} channel requires an elevated Administrator shell, falling back to \texttt{System} and \texttt{Application} channels under standard user accounts.
+\end{itemize}
+
+\section{Future Scope and Enhancements}
+
+\begin{itemize}
+  \item \textbf{OS-Level Active Enforcement:} Extend \texttt{SOARPlaybookEngine} with guarded adapters for Windows Defender Firewall (\texttt{netsh advfirewall}) and Active Directory account management under dual-control approval.
+  \item \textbf{Distributed Multi-Endpoint Forwarding:} Add lightweight TLS/gRPC host agents streaming normalized logs into a PostgreSQL/TimescaleDB backend with Role-Based Access Control (RBAC).
+  \item \textbf{Process-Tree Sequence Modeling:} Augment tabular ML features with parent-child process lineage (e.g., \texttt{winword.exe -> cmd.exe -> powershell.exe}) to suppress false alarms on legitimate administrative bursts.
+  \item \textbf{System-Wide Audit Ledger:} Expand audit logging beyond SOAR playbooks to record every rule modification, baseline change, login, and analyst classification in an append-only trail.
+\end{itemize}
+
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{REFERENCES}
+\bibitem{ref1} S. Bhatt, P. K. Manadhata, and L. Zomlot, ``The operational role of security information and event management systems,'' \textit{IEEE Security \& Privacy}, vol. 12, no. 5, pp. 35--41, Sep.--Oct. 2014, doi: 10.1109/MSP.2014.103.
+\bibitem{ref2} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in \textit{Proc. 8th IEEE Int. Conf. Data Mining (ICDM)}, Pisa, Italy, Dec. 2008, pp. 413--422, doi: 10.1109/ICDM.2008.17.
+\bibitem{ref3} M. Du, F. Li, G. Zheng, and V. Srikumar, ``DeepLog: Anomaly detection and diagnosis from system logs through deep learning,'' in \textit{Proc. 24th ACM SIGSAC Conf. Computer and Communications Security (CCS '17)}, Dallas, TX, USA, 2017, pp. 1285--1298, doi: 10.1145/3133956.3134015.
+\bibitem{ref4} C. Islam, M. A. Babar, and S. Nepal, ``A multi-vocal review of security orchestration,'' \textit{ACM Computing Surveys}, vol. 52, no. 2, Art. no. 37, pp. 1--45, May 2019, doi: 10.1145/3305268.
+\bibitem{ref5} T. D. Wagner, K. Mahbub, E. Palomar, and A. E. Abdallah, ``Cyber threat intelligence sharing: Survey and research directions,'' \textit{Computers \& Security}, vol. 87, Art. no. 101589, Nov. 2019, doi: 10.1016/j.cose.2019.101589.
+\bibitem{ref6} A. Habibzadeh, F. Feyzi, and R. E. Atani, ``Large language models for security operations centers: A comprehensive survey,'' \textit{arXiv preprint arXiv:2509.10858}, 2025.
+\bibitem{ref7} R. Singh, S. Tariq, F. Jalalvand, M. B. Chhetri, S. Nepal, C. Paris, and M. Lochner, ``LLMs in the SOC: An empirical study of human-AI collaboration in security operations centres,'' \textit{arXiv preprint arXiv:2508.18947}, 2025.
+\bibitem{ref8} K. Kent and M. Souppaya, ``Guide to computer security log management,'' \textit{NIST Special Publication 800-92}, National Institute of Standards and Technology, Gaithersburg, MD, USA, Sep. 2006.
+\bibitem{ref9} P. Cichonski, T. Millar, T. Grance, and K. Scarfone, ``Computer security incident handling guide,'' \textit{NIST Special Publication 800-61 Rev. 2}, National Institute of Standards and Technology, Gaithersburg, MD, USA, Aug. 2012.
+\bibitem{ref10} Scikit-learn Developers, ``\texttt{sklearn.ensemble.IsolationForest} --- scikit-learn 1.8.0 Documentation,'' 2026. [Online]. Available: https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.IsolationForest.html
+\bibitem{ref11} Microsoft Corporation, ``Windows Event Logging and Security Auditing Reference,'' \textit{Microsoft Learn}, 2026. [Online]. Available: https://learn.microsoft.com/en-us/windows/win32/eventlog/event-logging
+\bibitem{ref12} The MITRE Corporation, ``MITRE ATT\&CK Enterprise Matrix,'' 2026. [Online]. Available: https://attack.mitre.org/
+\bibitem{ref13} Open Threat Research Forge (OTRF), ``Security Datasets: Atomic \& Adversarial Windows Telemetry Datasets,'' 2020. [Online]. Available: https://securitydatasets.com/
+\bibitem{ref14} S. Ram\'{i}rez, ``FastAPI Framework Documentation (v0.142.0),'' 2026. [Online]. Available: https://fastapi.tiangolo.com/
+\bibitem{ref15} VirusTotal, ``VirusTotal API v3 Reference,'' Chronicle Security / Google Cloud, 2026. [Online]. Available: https://docs.virustotal.com/reference/overview
+\bibitem{ref16} AbuseIPDB, ``AbuseIPDB API v2 Documentation,'' 2026. [Online]. Available: https://docs.abuseipdb.com/
+\bibitem{ref17} LevelBlue / AlienVault, ``Open Threat Exchange (OTX) DirectConnect API v1,'' 2026. [Online]. Available: https://otx.alienvault.com/api
+\bibitem{ref18} M. Hammond and Python Win32 Contributors, ``\texttt{pywin32}: Python for Windows Extensions (\texttt{win32evtlog}),'' 2026. [Online]. Available: https://github.com/mhammond/pywin32
+\end{thebibliography}
+\end{document}
