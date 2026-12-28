@@ -1,4 +1,4 @@
-"""DeepSeek-based incident investigation with an evidence-first fallback."""
+"""Gemini-based incident investigation with an evidence-first fallback."""
 
 from __future__ import annotations
 
@@ -23,23 +23,16 @@ class LLMInvestigator:
     """Analyze incidents and return a complete, analyst-facing report.
 
     The model may explain evidence, but provider responses, IOC values, and
-    reputation fields always come from the incident context. When DeepSeek is
+    reputation fields always come from the incident context. When Gemini is
     unavailable, the same five-step schema is produced deterministically from
     the available logs and threat-intelligence responses.
     """
 
     def __init__(self, api_key: str | None = None) -> None:
-        self.api_key = api_key if api_key is not None else os.environ.get("DEEPSEEK_API_KEY")
-        self.model = "deepseek-chat"
-        self.source_name = "deepseek"
-        base_url = "https://api.deepseek.com"
-        if api_key is None and not has_usable_api_key(self.api_key):
-            gemini_key = os.environ.get("GEMINI_API_KEY")
-            if has_usable_api_key(gemini_key):
-                self.api_key = gemini_key
-                self.model = "gemini-3.5-flash-lite"
-                self.source_name = "gemini"
-                base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+        self.api_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
+        self.model = "gemini-3.5-flash-lite"
+        self.source_name = "gemini"
+        base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
         if OpenAI is not None and has_usable_api_key(self.api_key):
             self.client = OpenAI(api_key=self.api_key, base_url=base_url)
         else:

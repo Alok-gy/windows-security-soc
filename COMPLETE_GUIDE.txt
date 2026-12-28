@@ -13,13 +13,13 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-### Step 2: Configure DeepSeek AI (Optional but Recommended)
+### Step 2: Configure Gemini AI (Optional but Recommended)
 ```powershell
 # Copy template
 Copy-Item .env.example .env
 
-# Edit .env and add your DeepSeek API key from https://platform.deepseek.com
-# DEEPSEEK_API_KEY=sk_live_xxxxxxxxxxxxx
+# Edit .env and add your Gemini API key from https://aistudio.google.com/apikey
+# GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 ### Step 3: Start Dashboard
@@ -168,7 +168,7 @@ python run_collector.py --interval 30
 - Real-time incident correlation
 
 ✅ **AI-Powered Analysis**
-- DeepSeek LLM integration
+- Gemini LLM integration
 - Automatic threat investigation
 - Recommended mitigation actions
 - Graceful fallback to mock mode if API unavailable
@@ -201,9 +201,9 @@ python run_collector.py --interval 30
 - Collecting Security events requires admin privileges
 - System and Application channels may work without admin
 
-### DeepSeek LLM not being used
+### Gemini LLM not being used
 **Solution**: 
-1. Verify `.env` file exists with `DEEPSEEK_API_KEY=sk_live_xxx`
+1. Verify `.env` file exists with `GEMINI_API_KEY=your_key`
 2. Restart dashboard: `python -m uvicorn backend.main:app --reload`
 3. Incidents will still be created with mock analysis if key missing
 
@@ -282,7 +282,7 @@ SQLite Storage (events.db)
     ├→ Correlation Engine → Incidents
     ├→ Risk Scoring
     ├→ IOC Extraction → Threat Intel
-    ├→ DeepSeek LLM → AI Analysis
+    ├→ Gemini LLM → AI Analysis
     └→ Dashboard Display
 
 OR
@@ -321,7 +321,7 @@ Tests cover:
 2. **Run event collector** to see real events from your system
 3. **Add comments** to incidents for documentation
 4. **Change incident status** to practice the workflow
-5. **Set up DeepSeek API** for full AI analysis
+5. **Set up Gemini API** for full AI analysis
 
 ---
 

@@ -2496,7 +2496,6 @@
 
       function providerLabel(report) {
         const src = String(report?.analysis_source || "").toLowerCase();
-        if (src.includes("deepseek")) return { label: "DeepSeek LLM", cls: "accent" };
         if (src.includes("gemini")) return { label: "Gemini LLM", cls: "purple" };
         if (report?.is_mock || src.includes("fallback") || src.includes("mock") || src.includes("evidence")) {
           return { label: "Deterministic Fallback", cls: "low" };

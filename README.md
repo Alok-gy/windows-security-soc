@@ -147,7 +147,7 @@ project/
    ```powershell
    copy .env.example .env
    ```
-   Then edit `.env` to set `VT_API_KEY`, `ABUSEIPDB_API_KEY`, `OTX_API_KEY`, and `DEEPSEEK_API_KEY`.
+   Then edit `.env` to set `VT_API_KEY`, `ABUSEIPDB_API_KEY`, `OTX_API_KEY`, and `GEMINI_API_KEY`.
 3. Install dependencies:
    ```powershell
    pip install -r requirements.txt

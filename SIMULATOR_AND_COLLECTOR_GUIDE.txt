@@ -1,98 +1,87 @@
 # Event Collector + Simulator Integration Guide
 
+Start the dashboard first from `C:\Users\akalo\OneDrive\Desktop\cyber threat\project`:
+```powershell
+python launch_soc.py
+```
+*(Or use `python -m uvicorn backend.main:app --reload --port 8000` for development mode.)*
+
+Dashboard URL: `http://127.0.0.1:8000/`
+
+---
+
 ## OPTION 1: Simulator Only (Safe Testing)
-# Use for testing detection rules without affecting the machine
+Use for testing detection rules, baselines, ML scoring, Threat Intel, and SOAR without modifying the host.
 
-# Terminal 1: Start Dashboard
-python -m uvicorn backend.main:app --reload --port 8000
+1. Open `http://127.0.0.1:8000/`
+2. In the **Quick Simulator** bar at the top, pick a scenario and optionally select an IP (default: `Auto (150 Mixed IP Pool)`).
+3. Click **Run Scenario** (or **Mixed 150-IP Batch** for multiple benign and suspicious IPs at once).
 
-# Browser: http://127.0.0.1:8000
-# Click any "Interactive Event Simulator" button
-# Result: Safe synthetic events generated, processed, incidents created
+### Available Simulator Scenarios
+- `Malicious IP` (`malicious_ip`) - triggers Threat Intel / watchlist enrichment
+- `Ransomware` (`ransomware`) - simulated ransomware activity
+- `Data Exfiltration` (`data_exfiltration`) - simulated exfiltration pattern
+- `Brute Force + Success` (`login_then_success`) - failed logins followed by successful login
+- `Privilege Escalation` (`privilege_escalation`) - simulated escalation attempt
+- `PowerShell Execution` (`suspicious_process`) - suspicious process execution
+- `Suspicious File Access` (`file_access`) - sensitive file access attempt
+- `Failed Logins` (`failed_logins`) - repeated failed login attempts
+- `Network Scan` (`network_scan`) - simulated network scanning
 
-## OPTION 2: Event Collector Only (Real Events)
-# Collects real Windows events from your machine continuously
+---
 
-# Terminal 1: Start Dashboard
-python -m uvicorn backend.main:app --reload --port 8000
+## OPTION 2: Live Event Collector Only (Real Windows Events)
+Collects real Windows Event Logs incrementally every 10 seconds by default.
 
-# Terminal 2: Start Event Collector (Run as Administrator)
-# This connects to your real Windows Event Logs
-python run_collector.py --channels Security,System,Application --interval 30
+### Via Dashboard Header (Recommended)
+1. Click **`Live Collector`** in the top header so it changes to **`Collector On`** (green).
+2. Default channels are `System` and `Application` (no Administrator privileges required).
+3. To collect the `Security` channel as well, restart the server PowerShell window **as Administrator**.
 
-# Result: Real events from your machine collected every 30 seconds
-# - Detection rules run on real events
-# - Real incidents generated
-# - Shows in dashboard in real-time
+### Via Collector REST API
+```powershell
+# Start collector (interval_seconds: 3-300, default 10)
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/collector/start?interval_seconds=10&channels=System&channels=Application"
+
+# Check collector status
+Invoke-RestMethod "http://127.0.0.1:8000/api/collector/status"
+
+# Stop collector
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/collector/stop"
+```
+
+### Standalone Helper Scripts (Manual Checks)
+These minimal scripts do not accept CLI flags; edit `CollectorConfig` inside the file if needed. Both read the `Security` channel by default and require Administrator privileges.
+```powershell
+# Collect once and print summary
+python -m tests.run_collector
+
+# Poll every 30 seconds until Ctrl+C
+python -m tests.run_continuous_collector
+```
+
+---
 
 ## OPTION 3: Both Together (Full Demonstration)
-# Combine simulator for testing + collector for real events
+1. Start the server with `python launch_soc.py`.
+2. Click **`Live Collector`** in the header so it shows **`Collector On`**.
+3. Run the harmless live Windows Event Log demo script in another PowerShell window:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\demo_live_attack.ps1
+   ```
+   This safely writes 3 `SOC Demo:` entries (`ID 901`, `902`, `903`) to the Windows `Application` log and executes a harmless PowerShell command.
+4. Wait ~10 seconds and click **Refresh** in the top-right header.
+5. Optionally trigger a Quick Simulator scenario (e.g., `Brute Force + Success` or `Mixed 150-IP Batch`) to showcase correlated incidents, AI investigation, and SOAR approvals side-by-side.
 
-# Terminal 1: Start Dashboard
-python -m uvicorn backend.main:app --reload --port 8000
+---
 
-# Terminal 2: Start Event Collector
-python run_collector.py --interval 30
-
-# Browser: http://127.0.0.1:8000
-
-# Use simulator to test:
-# - Click "Scenario 1: 5 Failed Logins" to test brute force detection
-# - Watch real events from your machine appear in Live Event Logs
-# - See both synthetic and real incidents in Incidents & Alerts
-
-# EVENT COLLECTOR COMMANDS
-
-# Collect continuously every 30 seconds (default)
-python run_collector.py
-
-# Collect only Security events every 60 seconds
-python run_collector.py --channels Security --interval 60
-
-# Collect all channels every 15 seconds, 100 events per channel
-python run_collector.py --interval 15 --records 100
-
-# Collect once and exit
-python run_collector.py --once
-
-# SIMULATOR SCENARIOS
-
-# Scenario 1: Brute Force (5 failed logins)
-# Dashboard -> Click "Scenario 1: 5 Failed Logins"
-# Result: Detects multiple failed login attempts
-
-# Scenario 2: Account Compromise (failed logins + successful login)
-# Dashboard -> Click "Scenario 2: Brute Force + Success"
-# Result: Detects failed logins followed by successful login = compromise
-
-# Scenario 3: Suspicious Process (PowerShell execution)
-# Dashboard -> Click "Scenario 3: PowerShell Payload"
-# Result: Detects PowerShell execution which is flagged as suspicious
-
-# Scenario 4: Malicious IP (Threat Intelligence)
-# Dashboard -> Click "Scenario 4: Malicious IP (TI)"
-# Result: Detects suspicious IP 198.51.100.42 flagged by threat intel
-
-# VIEWING RESULTS
-
-# 1. SOC Overview Tab
-#    - Shows weekly statistics
-#    - Total incidents open/in-review/closed
-#    - Severity breakdown
-
-# 2. Incidents & Alerts Tab
-#    - All detected incidents
-#    - AI threat analysis
-#    - Risk scores
-#    - Add analyst comments
-#    - Change status (Open/In-review/Closed)
-
-# 3. Live Event Logs Tab
-#    - All collected events (both real and synthetic)
-#    - Timestamp, action, user, source IP
-#    - Useful for debugging what triggered an incident
-
-# 4. Threat Intel Status Tab
-#    - Shows which threat intel providers are configured
-#    - If DeepSeek API key is set, LLM analysis is active
-
+## Viewing Results (Dashboard Tabs)
+- **Overview** - KPI totals (`Events Collected`, `Open Incidents`) and summary metrics
+- **Incidents** - open/in-review correlated incidents; click an incident to open the **5-step AI drawer**, classify (`true_positive` / `false_positive`), approve/reject SOAR actions, or export HTML/JSON reports
+- **Closed** - resolved and closed incidents
+- **Event Logs** - normalized real and synthetic events with timestamps, actions, usernames, and source IPs
+- **AI & ML** - Isolation Forest anomaly scores, model status, and retraining controls
+- **Threat Intel** - provider status (`VirusTotal`, `AbuseIPDB`, `AlienVault OTX`), watchlist, and IP simulation
+- **SOAR & Blocklist** - pending/executed actions, blocked IPs, quarantined assets, audit log, and unblock/restore controls
+- **Rules** - view and manage AND/OR detection rules
+- **Baselines** - view and manage threshold/time baseline profiles

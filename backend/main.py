@@ -822,7 +822,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     def get_ml_status() -> dict[str, Any]:
         """Return Isolation Forest model metadata, AI engine status, and recent ML detections."""
         ai_configured = orchestrator.llm_investigator.is_configured()
-        source_label = "Gemini LLM" if orchestrator.llm_investigator.source_name == "gemini" else "DeepSeek LLM"
+        source_label = "Gemini LLM"
         return {
             **orchestrator.ml_detector.get_status(),
             **orchestrator.ml_store.get_summary_counts(),
