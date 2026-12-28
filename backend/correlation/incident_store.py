@@ -80,6 +80,10 @@ class IncidentStore:
                 )
             if "fingerprint" not in columns:
                 connection.execute("ALTER TABLE incidents ADD COLUMN fingerprint TEXT")
+            if "correlation_reasons_json" not in columns:
+                connection.execute(
+                    "ALTER TABLE incidents ADD COLUMN correlation_reasons_json TEXT NOT NULL DEFAULT '[]'"
+                )
             connection.execute("CREATE INDEX IF NOT EXISTS idx_incidents_fingerprint ON incidents(fingerprint)")
             connection.execute(
                 """
@@ -137,10 +141,10 @@ class IncidentStore:
         ]
         fingerprint = self._fingerprint(incident)
         with self._connection() as connection:
-            duplicate_id = self._find_duplicate(connection, incident)
+            duplicate_id = incident.id if (incident.id is not None and connection.execute("SELECT 1 FROM incidents WHERE id = ?", (incident.id,)).fetchone()) else self._find_duplicate(connection, incident)
             if duplicate_id is not None:
                 existing_row = connection.execute(
-                    "SELECT severity, signals_json, evidence_event_ids_json FROM incidents WHERE id = ?",
+                    "SELECT severity, signals_json, evidence_event_ids_json, correlation_reasons_json FROM incidents WHERE id = ?",
                     (duplicate_id,),
                 ).fetchone()
                 merged_severity = (
@@ -159,15 +163,18 @@ class IncidentStore:
                         merged_signals.append(sig)
                 existing_evidence = json.loads(existing_row[2]) if existing_row and existing_row[2] else []
                 merged_evidence = list(dict.fromkeys([*existing_evidence, *incident.evidence_event_ids]))
+                existing_reasons = json.loads(existing_row[3]) if existing_row and existing_row[3] else []
+                merged_reasons = list(dict.fromkeys([*existing_reasons, *(incident.correlation_reasons or [])]))
                 merged_fingerprint = f"{incident.title}|{' '.join(sorted(str(item) for item in merged_evidence)[:3])}"
                 connection.execute(
-                    "UPDATE incidents SET severity = ?, updated_at = ?, signals_json = ?, evidence_event_ids_json = ?, fingerprint = ? WHERE id = ?",
+                    "UPDATE incidents SET severity = ?, updated_at = ?, signals_json = ?, evidence_event_ids_json = ?, fingerprint = ?, correlation_reasons_json = ? WHERE id = ?",
                     (
                         merged_severity,
                         datetime.now(timezone.utc).isoformat(),
                         json.dumps(merged_signals),
                         json.dumps(merged_evidence),
                         merged_fingerprint,
+                        json.dumps(merged_reasons),
                         duplicate_id,
                     ),
                 )
@@ -202,8 +209,9 @@ class IncidentStore:
 
             signals_json = json.dumps(signals_payload)
             evidence_json = json.dumps(incident.evidence_event_ids)
+            reasons_json = json.dumps(list(incident.correlation_reasons or []))
             cursor = connection.execute(
-                "INSERT INTO incidents (title, severity, created_at, updated_at, status, analyst_comment, classification, classification_reason, classification_updated_at, signals_json, evidence_event_ids_json, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO incidents (title, severity, created_at, updated_at, status, analyst_comment, classification, classification_reason, classification_updated_at, signals_json, evidence_event_ids_json, fingerprint, correlation_reasons_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     incident.title,
                     incident.severity,
@@ -217,6 +225,7 @@ class IncidentStore:
                     signals_json,
                     evidence_json,
                     fingerprint,
+                    reasons_json,
                 ),
             )
             incident_id = int(cursor.lastrowid)
@@ -342,6 +351,11 @@ class IncidentStore:
         classification = row["classification"] if "classification" in row.keys() and row["classification"] else "pending"
         classification_reason = row["classification_reason"] if "classification_reason" in row.keys() and row["classification_reason"] else ""
         classification_updated_at = row["classification_updated_at"] if "classification_updated_at" in row.keys() else None
+        correlation_reasons = (
+            json.loads(row["correlation_reasons_json"] or "[]")
+            if "correlation_reasons_json" in row.keys() and row["correlation_reasons_json"]
+            else []
+        )
         return Incident(
             id=int(row["id"]),
             title=row["title"],
@@ -356,4 +370,5 @@ class IncidentStore:
             signals=signals,
             evidence_event_ids=json.loads(row["evidence_event_ids_json"]),
             timeline=[dict(item) for item in timeline_rows],
+            correlation_reasons=correlation_reasons,
         )

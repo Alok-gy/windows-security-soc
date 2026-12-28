@@ -328,15 +328,30 @@ Configure your API keys in `.env` (`VT_API_KEY` and `OTX_API_KEY`) to query the 
 
 ---
 
-## 9. Future Scope & Enhancements
+## 9. Implemented Advanced Capabilities & SentinelX Foundation
 
-Future directions for research and extension:
-- Integration with Sysmon (System Monitor) XML event channels for advanced telemetry.
-- Machine-learning anomaly detection (e.g. Isolation Forests, Autoencoders) for dynamic baseline generation.
-- Real automated firewall/EDR response orchestration via SOAR playbooks.
-- MITRE ATT&CK automated technique mapping.
-- Local quantized LLM inference (e.g. Llama 3 via Ollama) for air-gapped SOC environments.
-- RAG (Retrieval-Augmented Generation) with NIST/CISA security knowledge bases.
+The prototype now includes the following implemented modules beyond the initial core pipeline:
+
+- **Rotation-Safe Windows Collector** (`backend/collector/windows_event_collector.py`, `continuous_collector.py`): Catch-up pagination (`max_catchup_records=1000`), explicit `event_gap_detected` and `log_cursor_reset` warning events (never fabricating Windows Event ID `1102`/`104`), and cursor commit only after successful pipeline processing.
+- **SQLite Deduplication & Retention** (`backend/storage/sqlite_store.py`): Partial `UNIQUE` index on non-null `event_id` with `INSERT OR IGNORE`, plus `rotate_and_archive()` writing gzipped JSONL archives with `.sha256` sidecar checksums without deleting incident timelines.
+- **Deterministic Risk Scoring & Rolling-Window ML** (`backend/scoring/scoring_engine.py`, `backend/ml/anomaly_detector.py`): `run_simulation()` and `run_mixed_simulation()` default to deterministic scoring (`randomize_severity=False`). Isolation Forest aligns `batch_burst_count` with the rolling evaluation window and exposes raw unsupervised `raw_is_anomaly` flags (`use_indicator_gate=False`) for honest benchmarking.
+- **Entity-Based Persistent Correlation** (`backend/correlation/correlation_engine.py`): Merges signals within the correlation window on overlapping `matched_event_ids` **or** shared `source_ip`, `username`, or `hostname:process_name` entities, supports merging into open `existing_incidents`, and records auditable `correlation_reasons`.
+- **MITRE ATT&CK Mapper & SOAR Playbooks** (`backend/mitre/attack_mapper.py`, `backend/soar/playbook_engine.py`): Automated technique mapping and audited simulation-mode containment playbooks (IP blocklist / asset quarantine logged in SQLite).
+- **Zero-Driver NIDS Subsystem** (`backend/nids/`): Live `psutil` TCP/UDP connection monitor, Suricata-style signature engine (10 seeded rules), pure-Python `.pcap` parser, 8 synthetic network attack scenarios, and SIEM escalation.
+- **SentinelX Tamper-Evident Remote Evidence Service** (`backend/evidence/` + `verify_ledger.py`):
+  - `backend/evidence/ledger.py`: Append-only segmented SHA-256 hash-chained ledger with per-device monotonic sequence enforcement and signed checkpoints (`HMAC-SHA256` via `EVIDENCE_SIGNING_KEY` or `Ed25519` via `cryptography`).
+  - `backend/evidence/server.py`: Authenticated FastAPI receiver (`/v1/events`, `/v1/heartbeat`, `/v1/health/agents`, `/v1/checkpoints`) with constant-time per-agent token checks and honest heartbeat timeout wording.
+  - `backend/evidence/forwarder.py`: Bounded SQLite retry queue with monotonic sequence numbers and exponential backoff.
+  - Verify integrity any time with:
+    ```powershell
+    python verify_ledger.py --ledger-dir evidence_ledger --signing-key $env:EVIDENCE_SIGNING_KEY
+    ```
+
+## 10. Remaining Limitations & Future Scope
+
+- Academic prototype: not an enterprise EDR/SIEM replacement; no kernel driver or destructive live firewall enforcement.
+- Threat-intelligence verdicts are never fabricated; missing keys/responses stay explicitly marked.
+- Future directions: Sysmon XML telemetry, local quantized LLM inference via Ollama, and RAG with NIST/CISA advisories.
 
 ---
 

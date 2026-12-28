@@ -100,6 +100,49 @@ def seed_default_rules(orchestrator) -> None:
                 enabled=True,
             )
         )
+        orchestrator.detection_store.create(
+            DetectionRule(
+                name="Event Log Cleared / Tampering",
+                event_type="Any",
+                logic="OR",
+                conditions=[
+                    RuleCondition("action", "equal_to", "audit_log_cleared"),
+                    RuleCondition("action", "equal_to", "log_cleared"),
+                    RuleCondition("action", "equal_to", "log_tampering_detected"),
+                ],
+                severity="critical",
+                time_window_minutes=20,
+                enabled=True,
+            )
+        )
+        orchestrator.detection_store.create(
+            DetectionRule(
+                name="Audit Policy or Telemetry Failure",
+                event_type="Any",
+                logic="OR",
+                conditions=[
+                    RuleCondition("action", "equal_to", "audit_policy_changed"),
+                    RuleCondition("action", "equal_to", "channel_access_error"),
+                ],
+                severity="high",
+                time_window_minutes=20,
+                enabled=True,
+            )
+        )
+        orchestrator.detection_store.create(
+            DetectionRule(
+                name="Log Cursor Reset / Collection Gap",
+                event_type="Any",
+                logic="OR",
+                conditions=[
+                    RuleCondition("action", "equal_to", "log_cursor_reset"),
+                    RuleCondition("action", "equal_to", "event_gap_detected"),
+                ],
+                severity="medium",
+                time_window_minutes=20,
+                enabled=True,
+            )
+        )
 
     if len(orchestrator.baseline_store.list()) == 0:
         orchestrator.baseline_store.create(

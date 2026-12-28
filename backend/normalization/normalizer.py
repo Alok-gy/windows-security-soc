@@ -40,6 +40,18 @@ WINDOWS_EVENT_MAPPINGS: dict[int, dict[str, Any]] = {
         "status": "success",
         "username_index": 1,
     },
+    104: {
+        "event_type": "System",
+        "action": "log_cleared",
+        "status": "success",
+        "username_index": 0,
+    },
+    4719: {
+        "event_type": "Security",
+        "action": "audit_policy_changed",
+        "status": "success",
+        "username_index": 1,
+    },
     4697: {
         "event_type": "System",
         "action": "service_installed",

@@ -96,6 +96,7 @@ class MLAnomalyResult:
     severity: str
     reasons: list[str]
     features: dict[str, float]
+    raw_is_anomaly: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -106,6 +107,7 @@ class MLAnomalyResult:
             "source_ip": self.source_ip,
             "process_name": self.process_name,
             "is_anomaly": self.is_anomaly,
+            "raw_is_anomaly": self.raw_is_anomaly,
             "anomaly_score": self.anomaly_score,
             "raw_decision_score": self.raw_decision_score,
             "severity": self.severity,
@@ -437,13 +439,51 @@ class IsolationForestAnomalyDetector:
                 writer.writerows(x_train.tolist())
         return self.get_status()
 
-    def score_batch(self, events: Iterable[dict[str, Any]]) -> list[MLAnomalyResult]:
-        """Score a batch of normalized events and return ML anomaly results."""
+    def score_batch(
+        self,
+        events: Iterable[dict[str, Any]],
+        *,
+        context_events: Iterable[dict[str, Any]] | None = None,
+        use_indicator_gate: bool = True,
+    ) -> list[MLAnomalyResult]:
+        """Score a batch of normalized events and return ML anomaly results.
+
+        When ``context_events`` is provided (e.g., the rolling evaluation window),
+        ``batch_burst_count`` is computed over the deduplicated union of context
+        and incoming events so bursts spanning consecutive polls are visible to
+        Isolation Forest, while only incoming ``events`` are returned.
+
+        Set ``use_indicator_gate=False`` to inspect raw unsupervised Isolation
+        Forest flags without the ``has_security_indicator`` heuristic gate.
+        """
         event_list = list(events)
         if not event_list:
             return []
 
-        bursts = _compute_burst_counts(event_list)
+        if context_events is not None:
+            ctx_counts: dict[tuple[str, str], int] = {}
+            seen_ids: set[str] = set()
+            for ev in context_events:
+                eid = ev.get("event_id")
+                if eid is not None:
+                    seen_ids.add(str(eid))
+                actor = str(ev.get("source_ip") or ev.get("username") or "local")
+                action = str(ev.get("action") or "event")
+                ctx_counts[(actor, action)] = ctx_counts.get((actor, action), 0) + 1
+            for ev in event_list:
+                eid = ev.get("event_id")
+                if eid is not None and str(eid) in seen_ids:
+                    continue
+                actor = str(ev.get("source_ip") or ev.get("username") or "local")
+                action = str(ev.get("action") or "event")
+                ctx_counts[(actor, action)] = ctx_counts.get((actor, action), 0) + 1
+            bursts = [
+                float(ctx_counts[(str(ev.get("source_ip") or ev.get("username") or "local"), str(ev.get("action") or "event"))])
+                for ev in event_list
+            ]
+        else:
+            bursts = _compute_burst_counts(event_list)
+
         feature_dicts = [
             extract_event_features(ev, burst)
             for ev, burst in zip(event_list, bursts)
@@ -458,6 +498,7 @@ class IsolationForestAnomalyDetector:
         results: list[MLAnomalyResult] = []
         for event, feat, pred, raw_score in zip(event_list, feature_dicts, predictions, decision_scores):
             score = _decision_to_score(float(raw_score))
+            raw_is_anomaly = bool(int(pred) == -1)
             has_security_indicator = (
                 feat["is_sensitive_process"] > 0
                 or feat["is_sensitive_action"] > 0
@@ -466,8 +507,8 @@ class IsolationForestAnomalyDetector:
                 or feat["batch_burst_count"] >= 3.0
                 or (feat["is_failed"] > 0 and feat["batch_burst_count"] >= 2.0)
             )
-            is_anomaly = bool(int(pred) == -1 and has_security_indicator)
-            if not is_anomaly and score >= 50.0:
+            is_anomaly = bool(raw_is_anomaly and has_security_indicator) if use_indicator_gate else raw_is_anomaly
+            if use_indicator_gate and not is_anomaly and score >= 50.0:
                 score = min(score, 49.0)
             reasons = _explain_features(event, feat) if is_anomaly else ["Consistent with normal endpoint baseline"]
             results.append(
@@ -484,6 +525,7 @@ class IsolationForestAnomalyDetector:
                     severity=_score_to_severity(score, feat) if is_anomaly else "low",
                     reasons=reasons,
                     features=feat,
+                    raw_is_anomaly=raw_is_anomaly,
                 )
             )
         return results

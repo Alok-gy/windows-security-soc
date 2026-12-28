@@ -66,7 +66,12 @@ def run_continuous_collector(
     db_path: str = "events.db",
     channels: tuple[str, ...] = ("Security", "System", "Application"),
     records_per_channel: int = 50,
+    max_catchup_records: int = 1000,
     interval_seconds: int = 30,
+    archive_dir: str | None = None,
+    retention_days: int = 30,
+    max_rows: int = 250000,
+    archive_interval_cycles: int = 60,
     once: bool = False,
 ) -> None:
     """Collect, detect, and store events until interrupted."""
@@ -74,16 +79,26 @@ def run_continuous_collector(
     seed_default_rules(orchestrator)
     cursors = CollectorCursorStore(db_path)
     collector = WindowsEventCollector(
-        CollectorConfig(channels=channels, records_per_channel=records_per_channel)
+        CollectorConfig(
+            channels=channels,
+            records_per_channel=records_per_channel,
+            max_catchup_records=max_catchup_records,
+        )
     )
     print("Continuous collector started. Press Ctrl+C to stop.")
-    print(f"Channels: {', '.join(channels)} | interval: {interval_seconds}s | database: {db_path}")
+    print(
+        f"Channels: {', '.join(channels)} | interval: {interval_seconds}s | "
+        f"max_catchup: {max_catchup_records} | database: {db_path}"
+    )
+    cycle = 0
     try:
         while True:
+            cycle += 1
             last_seen = cursors.load()
             events, updated = collector.collect_since(last_seen)
             if events:
-                result = orchestrator.process_raw_events(events, include_history=False)
+                # Commit cursors ONLY after pipeline processing succeeds without raising.
+                result = orchestrator.process_raw_events(events, include_history=True)
                 cursors.save(updated)
                 print(
                     f"Processed {result['processed_events_count']} new events | "
@@ -92,6 +107,14 @@ def run_continuous_collector(
                 )
             else:
                 print("No new events.")
+            if archive_dir and archive_interval_cycles > 0 and cycle % archive_interval_cycles == 0:
+                arch = orchestrator.event_store.rotate_and_archive(
+                    retention_days=retention_days,
+                    max_rows=max_rows,
+                    archive_dir=archive_dir,
+                )
+                if arch["archived_count"] > 0:
+                    print(f"Archived {arch['archived_count']} events -> {arch['archive_path']}")
             if once:
                 return
             time.sleep(interval_seconds)

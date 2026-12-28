@@ -150,7 +150,7 @@ class TestPipelineOrchestrator(unittest.TestCase):
 
             for _ in range(2):
                 for scenario in scenarios:
-                    res = orchestrator.run_simulation(scenario)
+                    res = orchestrator.run_simulation(scenario, randomize_severity=True)
                     self.assertGreaterEqual(res["incidents_count"], 1)
                     for inc in res["incidents"]:
                         sev = inc["severity"]
@@ -161,7 +161,7 @@ class TestPipelineOrchestrator(unittest.TestCase):
                         self.assertGreaterEqual(inc["risk"]["score"], low_b)
                         self.assertLessEqual(inc["risk"]["score"], high_b)
 
-            mixed = orchestrator.run_mixed_simulation(count=6)
+            mixed = orchestrator.run_mixed_simulation(count=6, randomize_severity=True)
             self.assertGreaterEqual(mixed["incidents_count"], 1)
             for inc in mixed["incidents"]:
                 sev = inc["severity"]

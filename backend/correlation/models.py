@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -32,7 +32,7 @@ def _normalize_classification(value: str | None) -> str:
 class CorrelationSignal:
     """A single suspicious signal to correlate."""
 
-    signal_type: str  # "detection" | "baseline"
+    signal_type: str  # "detection" | "baseline" | "ml_anomaly" | "integrity" | "health"
     severity: str
     title: str
     evaluated_at: str  # ISO
@@ -57,6 +57,7 @@ class Incident:
     classification_reason: str = ""
     classification_updated_at: str | None = None
     id: int | None = None
+    correlation_reasons: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "status", _normalize_status(self.status))
@@ -74,6 +75,7 @@ class Incident:
             "classification": self.classification,
             "classification_reason": self.classification_reason,
             "classification_updated_at": self.classification_updated_at,
+            "correlation_reasons": list(self.correlation_reasons),
             "signals": [
                 {
                     "signal_type": s.signal_type,

@@ -5,7 +5,7 @@ TECHNIQUES: list[dict[str, Any]] = [
         "id": "T1110",
         "name": "Brute Force",
         "tactic": "Credential Access",
-        "keywords": ("failed login", "brute force", "login_failed", "logon failure"),
+        "keywords": ("failed login", "brute force", "login_failed", "logon failure", "nids_brute_force", "rdp brute", "ssh brute"),
     },
     {
         "id": "T1078",
@@ -23,7 +23,7 @@ TECHNIQUES: list[dict[str, Any]] = [
         "id": "T1046",
         "name": "Network Service Discovery",
         "tactic": "Discovery",
-        "keywords": ("network scan", "port scan", "discovery"),
+        "keywords": ("network scan", "port scan", "discovery", "nids_recon", "tcp port scan"),
     },
     {
         "id": "T1068",
@@ -35,7 +35,7 @@ TECHNIQUES: list[dict[str, Any]] = [
         "id": "T1071",
         "name": "Malicious C2 / IP",
         "tactic": "Command and Control",
-        "keywords": ("malicious ip", "watchlist", "threat intel", "c2"),
+        "keywords": ("malicious ip", "watchlist", "threat intel", "c2", "nids_c2", "dns tunnel", "reverse shell"),
     },
     {
         "id": "T1041",
@@ -60,6 +60,48 @@ TECHNIQUES: list[dict[str, Any]] = [
         "name": "Behavioral Anomaly (ML)",
         "tactic": "Defense Evasion",
         "keywords": ("ml_anomaly", "isolation forest", "anomaly"),
+    },
+    {
+        "id": "T1070.001",
+        "name": "Clear Windows Event Logs",
+        "tactic": "Defense Evasion",
+        "keywords": (
+            "audit_log_cleared",
+            "log_cleared",
+            "event log cleared",
+            "log tampering",
+            "log_tampering_detected",
+            "cursor reset",
+        ),
+    },
+    {
+        "id": "T1562.002",
+        "name": "Disable Windows Event Logging",
+        "tactic": "Defense Evasion",
+        "keywords": (
+            "audit_policy_changed",
+            "audit policy",
+            "channel_access_error",
+            "telemetry failure",
+        ),
+    },
+    {
+        "id": "T1498",
+        "name": "Network Denial of Service",
+        "tactic": "Impact",
+        "keywords": ("syn flood", "nids_dos", "volumetric burst"),
+    },
+    {
+        "id": "T1190",
+        "name": "Exploit Public-Facing Application",
+        "tactic": "Initial Access",
+        "keywords": ("sql injection", "sqli", "nids_web_attack", "web shell"),
+    },
+    {
+        "id": "T1021.002",
+        "name": "SMB/Windows Admin Shares",
+        "tactic": "Lateral Movement",
+        "keywords": ("smb lateral", "nids_lateral_movement", "eternalblue"),
     },
 ]
 

@@ -128,7 +128,7 @@ class TestIncidentClassificationAPI(unittest.TestCase):
 
             rules = client.get("/api/detection-rules")
             self.assertEqual(rules.status_code, 200)
-            self.assertEqual(len(rules.json()), 9)
+            self.assertEqual(len(rules.json()), 12)
 
             baselines = client.get("/api/baselines")
             self.assertEqual(baselines.status_code, 200)
@@ -209,7 +209,7 @@ class TestIncidentClassificationAPI(unittest.TestCase):
             self.assertEqual(reset_resp.status_code, 200)
             reset_body = reset_resp.json()
             self.assertEqual(reset_body["status"], "reset")
-            self.assertEqual(reset_body["preserved"]["detection_rules"], 9)
+            self.assertEqual(reset_body["preserved"]["detection_rules"], 12)
             self.assertEqual(reset_body["preserved"]["baseline_rules"], 5)
 
             after = client.get("/api/overview").json()
@@ -217,7 +217,7 @@ class TestIncidentClassificationAPI(unittest.TestCase):
             self.assertEqual(after["total_incidents"], 0)
             self.assertEqual(after["incidents"], [])
             self.assertEqual(after["closed_incidents"], [])
-            self.assertEqual(len(client.get("/api/detection-rules").json()), 9)
+            self.assertEqual(len(client.get("/api/detection-rules").json()), 12)
             self.assertEqual(len(client.get("/api/baselines").json()), 5)
 
     def test_overview_pagination_slices_active_and_closed_incidents(self):

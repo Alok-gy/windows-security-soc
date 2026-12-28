@@ -506,8 +506,12 @@ class PipelineOrchestrator:
         # 2. Baseline Engine Evaluation over the persisted rolling window.
         deviations = self.baseline_engine.evaluate_rules(baseline_rules, evaluation_events)
 
-        # 2b. ML Anomaly Detection (Isolation Forest) over the incoming event batch.
-        ml_results = self.ml_detector.score_batch(normalized_list)
+        # 2b. ML Anomaly Detection (Isolation Forest) over the incoming batch,
+        # using the rolling evaluation window for burst-count context.
+        ml_results = self.ml_detector.score_batch(
+            normalized_list,
+            context_events=evaluation_events,
+        )
         self.ml_store.save_batch(ml_results)
         ml_anomalies = [item for item in ml_results if item.is_anomaly]
 
@@ -588,8 +592,17 @@ class PipelineOrchestrator:
                     )
                 )
 
-        # 4. Correlation into Incidents
-        incidents = self.correlation_engine.correlate(signals, evaluation_events)
+        # 4. Correlation into Incidents (merging into open persisted incidents when include_history=True)
+        existing_open = (
+            self.incident_store.list(limit=100, status_filter=("open", "in_review"))
+            if include_history
+            else None
+        )
+        incidents = self.correlation_engine.correlate(
+            signals,
+            evaluation_events,
+            existing_incidents=existing_open,
+        )
         processed_incidents: list[dict[str, Any]] = []
 
         for incident in incidents:
@@ -702,6 +715,8 @@ class PipelineOrchestrator:
             "quarantined_assets",
             "soar_execution_log",
             "collector_cursors",
+            "nids_flows",
+            "nids_alerts",
         )
         with self._connection() as connection:
             existing = {
@@ -769,7 +784,7 @@ class PipelineOrchestrator:
         scenario_name: str = "suspicious_process",
         source_ip: str | None = None,
         *,
-        randomize_severity: bool = True,
+        randomize_severity: bool = False,
         severity: str | None = None,
     ) -> dict[str, Any]:
         """Generate safe synthetic events and execute the complete pipeline."""
@@ -819,7 +834,7 @@ class PipelineOrchestrator:
         self,
         count: int = 6,
         *,
-        randomize_severity: bool = True,
+        randomize_severity: bool = False,
         severity: str | None = None,
     ) -> dict[str, Any]:
         """Generate a mixed batch of flagged and not-flagged IPs from the 150-IP pool."""

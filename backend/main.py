@@ -42,6 +42,8 @@ from backend.collector.simulator import generate_scenario
 from backend.collector.windows_event_collector import CollectorConfig, WindowsEventCollector
 from backend.detection.api import create_detection_router
 from backend.detection.rule_store import DetectionRuleStore
+from backend.nids import NIDSEngine, NetworkSensor
+from backend.nids.api import create_nids_router
 from backend.storage.demo_rules import seed_default_rules
 from backend.storage.pipeline import PipelineOrchestrator
 from backend.correlation.models import VALID_CLASSIFICATIONS, VALID_STATUSES
@@ -155,6 +157,12 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         orchestrator.report_store.set_meta("default_rules_seeded", "1")
     detection_store = DetectionRuleStore(db_path=db_path)
     baseline_store = BaselineRuleStore(db_path=db_path)
+    nids_engine = NIDSEngine(db_path=db_path, orchestrator=orchestrator)
+    nids_sensor = NetworkSensor(
+        on_flows=lambda flows: nids_engine.process_flows(
+            flows, escalate_to_siem=True, source_override="live_psutil"
+        )
+    )
 
     if require_auth is not None:
         auth_enabled = bool(require_auth)
@@ -256,7 +264,16 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             if not rate_limiter.allow("login", client_ip, limit=10, window_seconds=60):
                 return JSONResponse(status_code=429, content={"detail": "Too many login attempts. Please wait and try again."})
         elif method == "POST" and (
-            path in {"/api/threat-intel/lookup", "/api/pipeline/simulate", "/api/pipeline/simulate-mixed", "/api/events/collect"}
+            path in {
+                "/api/threat-intel/lookup",
+                "/api/pipeline/simulate",
+                "/api/pipeline/simulate-mixed",
+                "/api/events/collect",
+                "/api/nids/simulate",
+                "/api/nids/pcap",
+                "/api/nids/sensor/scan",
+                "/api/nids/ingest",
+            }
             or (path.startswith("/api/incidents/") and path.endswith("/investigation"))
         ):
             if not rate_limiter.allow("compute_api", client_ip, limit=30, window_seconds=60):
@@ -337,6 +354,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
     application.include_router(create_detection_router(detection_store))
     application.include_router(create_baseline_router(baseline_store))
+    application.include_router(create_nids_router(nids_engine, nids_sensor))
 
 
     @application.get("/", response_class=HTMLResponse)
@@ -421,7 +439,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     def run_simulation(
         scenario: str = Query(default="suspicious_process"),
         source_ip: str | None = Query(default=None),
-        randomize_severity: bool = Query(default=True),
+        randomize_severity: bool = Query(default=False),
         severity: str | None = Query(default=None),
     ) -> dict[str, Any]:
         """Generate safe synthetic events and execute the end-to-end detection, scoring & AI analysis pipeline."""
@@ -443,7 +461,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     @application.post("/api/pipeline/simulate-mixed")
     def run_mixed_simulation(
         count: int = Query(default=6, ge=2, le=20),
-        randomize_severity: bool = Query(default=True),
+        randomize_severity: bool = Query(default=False),
         severity: str | None = Query(default=None),
     ) -> dict[str, Any]:
         """Run a mixed simulation batch sampling both flagged and not-flagged IPs from the 150-IP pool."""
@@ -677,12 +695,12 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
                 raw_events, new_cursors = collector.collect_since(last_record_numbers=cursors)
                 if stop_event.is_set():
                     break
-                if new_cursors:
-                    cursor_store.save(new_cursors)
                 if raw_events:
-                    orchestrator.process_raw_events(raw_events, include_history=False)
+                    orchestrator.process_raw_events(raw_events, include_history=True)
                 if stop_event.is_set():
                     break
+                if new_cursors:
+                    cursor_store.save(new_cursors)
                 collector_state["cycles"] += 1
                 collector_state["last_events_count"] = len(raw_events)
                 collector_state["last_run_at"] = datetime.now(timezone.utc).isoformat()
@@ -744,6 +762,7 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     @application.post("/api/demo/reset")
     def reset_demo_data() -> dict[str, Any]:
         stop_live_collector()
+        nids_sensor.stop()
         collector_state["cycles"] = 0
         collector_state["last_run_at"] = None
         collector_state["last_events_count"] = 0

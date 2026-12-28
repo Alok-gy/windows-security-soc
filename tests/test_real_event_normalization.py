@@ -73,6 +73,65 @@ class TestRealWindowsEventNormalization(unittest.TestCase):
         self.assertEqual(generic_win["action"], "SecurityCenter (#15)")
         self.assertEqual(generic_win["status"], "info")
 
+    def test_log_clear_and_audit_policy_events_normalize_and_map_mitre(self):
+        from backend.mitre.attack_mapper import map_incident_to_mitre
+        from backend.storage.pipeline import PipelineOrchestrator
+        import tempfile
+
+        cleared = normalize_event(
+            {
+                "record_number": 1,
+                "timestamp": "2026-12-27T18:00:00+00:00",
+                "channel": "System",
+                "event_id": 104,
+                "computer_name": "LAB-PC",
+                "strings": ["admin", "LAB", "System"],
+            }
+        )
+        self.assertEqual(cleared["action"], "log_cleared")
+        self.assertEqual(cleared["event_type"], "System")
+
+        policy = normalize_event(
+            {
+                "record_number": 2,
+                "timestamp": "2026-12-27T18:00:05+00:00",
+                "channel": "Security",
+                "event_id": 4719,
+                "computer_name": "LAB-PC",
+                "strings": ["x", "admin"],
+            }
+        )
+        self.assertEqual(policy["action"], "audit_policy_changed")
+        self.assertEqual(policy["event_type"], "Security")
+
+        mitre_clear = map_incident_to_mitre(
+            {"title": "Event Log Cleared / Tampering", "timeline": [cleared]}
+        )
+        self.assertIn("T1070.001", [t["id"] for t in mitre_clear])
+
+        mitre_policy = map_incident_to_mitre(
+            {"title": "Audit Policy or Telemetry Failure", "timeline": [policy]}
+        )
+        self.assertIn("T1562.002", [t["id"] for t in mitre_policy])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            orch = PipelineOrchestrator(db_path=f"{temp_dir}\\tamper.db")
+            res = orch.process_raw_events(
+                [
+                    {
+                        "record_number": 1,
+                        "timestamp": "2026-12-27T18:00:00+00:00",
+                        "channel": "Security",
+                        "event_id": 1102,
+                        "computer_name": "LAB-PC",
+                        "strings": ["x", "admin"],
+                    }
+                ],
+                include_history=False,
+            )
+            self.assertGreaterEqual(res["alerts_count"], 1)
+            self.assertGreaterEqual(res["incidents_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,16 +1,19 @@
-"""SQLite storage for normalized events."""
+"""SQLite storage for normalized events with deduplication and gzip archival."""
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Iterator
 
 
 class SQLiteEventStore:
-    """Simple SQLite store for normalized events."""
+    """SQLite store for normalized events with unique event_id dedupe and retention."""
 
     def __init__(self, db_path: str = "events.db") -> None:
         self.db_path = db_path
@@ -29,7 +32,7 @@ class SQLiteEventStore:
             connection.close()
 
     def _initialize_db(self) -> None:
-        """Create the events table if it does not exist."""
+        """Create the events table and safe dedupe/query indexes."""
         with self._connection() as connection:
             connection.execute(
                 """
@@ -52,22 +55,39 @@ class SQLiteEventStore:
                 )
                 """
             )
+            # Safely remove pre-existing duplicate non-null event_id rows before creating the unique index.
+            connection.execute(
+                """
+                DELETE FROM events
+                WHERE event_id IS NOT NULL
+                  AND id NOT IN (
+                      SELECT MIN(id) FROM events WHERE event_id IS NOT NULL GROUP BY event_id
+                  )
+                """
+            )
+            connection.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_events_unique_event_id
+                ON events(event_id) WHERE event_id IS NOT NULL
+                """
+            )
             connection.execute("CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events(timestamp)")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_events_action ON events(action)")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_events_source_ip ON events(source_ip)")
 
     def store_event(self, event: dict[str, Any]) -> int:
-        """Store a normalized event and return the row ID."""
+        """Store a normalized event (deduplicating non-null event_id) and return the row ID."""
+        event_id = event.get("event_id")
         with self._connection() as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO events (
+                INSERT OR IGNORE INTO events (
                     event_id, timestamp, event_type, username, source_ip, action, status,
                     hostname, process_name, file_name, file_hash, url, domain, metadata
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    event.get("event_id"),
+                    event_id,
                     event.get("timestamp"),
                     event.get("event_type"),
                     event.get("username"),
@@ -83,6 +103,12 @@ class SQLiteEventStore:
                     json.dumps(event.get("metadata", {}), sort_keys=True),
                 ),
             )
+            if cursor.rowcount == 0 and event_id is not None:
+                existing = connection.execute(
+                    "SELECT id FROM events WHERE event_id = ?",
+                    (event_id,),
+                ).fetchone()
+                return int(existing[0]) if existing else 0
             return int(cursor.lastrowid)
 
     def get_recent_events(self, limit: int = 100) -> list[dict[str, Any]]:
@@ -117,6 +143,107 @@ class SQLiteEventStore:
                 (since_value,),
             ).fetchall()
             return [self._decode_row(row) for row in rows]
+
+    def rotate_and_archive(
+        self,
+        retention_days: int = 30,
+        max_rows: int = 250000,
+        archive_dir: str = "archive",
+        vacuum: bool = False,
+    ) -> dict[str, Any]:
+        """Archive expired or overflow rows to gzipped JSONL + SHA-256 sidecar, then delete only those IDs.
+
+        Never modifies incidents or their embedded timelines.
+        """
+        if retention_days < 0:
+            raise ValueError("retention_days must be non-negative")
+        if max_rows < 0:
+            raise ValueError("max_rows must be non-negative")
+
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        with self._connection() as connection:
+            connection.row_factory = sqlite3.Row
+            aged_rows = connection.execute(
+                "SELECT * FROM events WHERE timestamp IS NOT NULL AND timestamp < ? ORDER BY id ASC",
+                (cutoff_iso,),
+            ).fetchall()
+            selected_by_id: dict[int, dict[str, Any]] = {
+                int(r["id"]): self._decode_row(r) for r in aged_rows
+            }
+
+            total_rows = int(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+            remaining_after_aged = total_rows - len(selected_by_id)
+            if remaining_after_aged > max_rows:
+                overflow_needed = remaining_after_aged - max_rows
+                if selected_by_id:
+                    placeholders = ", ".join("?" for _ in selected_by_id)
+                    overflow_rows = connection.execute(
+                        f"SELECT * FROM events WHERE id NOT IN ({placeholders}) ORDER BY id ASC LIMIT ?",
+                        [*selected_by_id.keys(), overflow_needed],
+                    ).fetchall()
+                else:
+                    overflow_rows = connection.execute(
+                        "SELECT * FROM events ORDER BY id ASC LIMIT ?",
+                        (overflow_needed,),
+                    ).fetchall()
+                for r in overflow_rows:
+                    selected_by_id[int(r["id"])] = self._decode_row(r)
+
+        if not selected_by_id:
+            return {
+                "archived_count": 0,
+                "archive_path": None,
+                "checksum_path": None,
+                "sha256": None,
+                "vacuumed": False,
+            }
+
+        ordered_ids = sorted(selected_by_id.keys())
+        out_dir = Path(archive_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%S")
+        archive_path = out_dir / f"events_{stamp}.jsonl.gz"
+        counter = 1
+        while archive_path.exists():
+            archive_path = out_dir / f"events_{stamp}_{counter}.jsonl.gz"
+            counter += 1
+
+        # Write gzipped JSONL and compute SHA-256 of the archive file.
+        with gzip.open(archive_path, "wt", encoding="utf-8") as handle:
+            for row_id in ordered_ids:
+                handle.write(json.dumps(selected_by_id[row_id], sort_keys=True) + "\n")
+
+        digest = hashlib.sha256()
+        with archive_path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                digest.update(chunk)
+        sha256_hex = digest.hexdigest()
+
+        checksum_path = archive_path.with_name(archive_path.name + ".sha256")
+        checksum_path.write_text(f"{sha256_hex}  {archive_path.name}\n", encoding="utf-8")
+
+        # Delete strictly the archived IDs inside one transaction.
+        with self._connection() as connection:
+            chunk_size = 500
+            for i in range(0, len(ordered_ids), chunk_size):
+                chunk = ordered_ids[i : i + chunk_size]
+                placeholders = ", ".join("?" for _ in chunk)
+                connection.execute(f"DELETE FROM events WHERE id IN ({placeholders})", chunk)
+
+        if vacuum:
+            conn = sqlite3.connect(self.db_path)
+            try:
+                conn.execute("VACUUM")
+            finally:
+                conn.close()
+
+        return {
+            "archived_count": len(ordered_ids),
+            "archive_path": str(archive_path),
+            "checksum_path": str(checksum_path),
+            "sha256": sha256_hex,
+            "vacuumed": bool(vacuum),
+        }
 
     @staticmethod
     def _decode_row(row: sqlite3.Row) -> dict[str, Any]:
