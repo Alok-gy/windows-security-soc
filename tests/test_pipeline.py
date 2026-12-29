@@ -95,10 +95,13 @@ class TestPipelineOrchestrator(unittest.TestCase):
                 self.assertEqual(res["incidents_count"], 1, f"{scenario} produced {res['incidents_count']} incidents")
 
     def test_seeded_scenarios_preserve_low_medium_high_critical_severities(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
         from backend.storage.demo_rules import seed_default_rules
         from backend.threat_intel import ThreatIntelDispatcher
         from backend.threat_intel.mock import MockProvider
 
+        fixed_now = datetime(2026, 12, 29, 12, 0, 0, tzinfo=timezone.utc)
         expected = {
             "failed_logins": "low",
             "network_scan": "low",
@@ -110,7 +113,16 @@ class TestPipelineOrchestrator(unittest.TestCase):
             "data_exfiltration": "critical",
             "ransomware": "critical",
         }
-        with tempfile.TemporaryDirectory() as temp_dir:
+        class _FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now if tz is not None else fixed_now.replace(tzinfo=None)
+
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("backend.collector.simulator.datetime", _FixedDatetime),
+            patch("backend.correlation.correlation_engine.datetime", _FixedDatetime),
+        ):
             for scenario, expected_sev in expected.items():
                 orchestrator = PipelineOrchestrator(
                     db_path=f"{temp_dir}\\{scenario}.db",

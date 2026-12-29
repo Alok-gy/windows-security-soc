@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import sqlite3
+from backend.utils.db import connect_sqlite
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,7 +22,7 @@ class SQLiteEventStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -77,6 +78,11 @@ class SQLiteEventStore:
 
     def store_event(self, event: dict[str, Any]) -> int:
         """Store a normalized event (deduplicating non-null event_id) and return the row ID."""
+        row_id, _ = self.store_event_with_status(event)
+        return row_id
+
+    def store_event_with_status(self, event: dict[str, Any]) -> tuple[int, bool]:
+        """Store a normalized event and return ``(row_id, inserted_new)``."""
         event_id = event.get("event_id")
         with self._connection() as connection:
             cursor = connection.execute(
@@ -108,8 +114,8 @@ class SQLiteEventStore:
                     "SELECT id FROM events WHERE event_id = ?",
                     (event_id,),
                 ).fetchone()
-                return int(existing[0]) if existing else 0
-            return int(cursor.lastrowid)
+                return (int(existing[0]) if existing else 0), False
+            return int(cursor.lastrowid), True
 
     def get_recent_events(self, limit: int = 100) -> list[dict[str, Any]]:
         """Retrieve the most recent events."""
@@ -231,7 +237,7 @@ class SQLiteEventStore:
                 connection.execute(f"DELETE FROM events WHERE id IN ({placeholders})", chunk)
 
         if vacuum:
-            conn = sqlite3.connect(self.db_path)
+            conn = connect_sqlite(self.db_path)
             try:
                 conn.execute("VACUUM")
             finally:

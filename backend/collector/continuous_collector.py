@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from backend.utils.db import connect_sqlite
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -31,7 +32,7 @@ class CollectorCursorStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -96,10 +97,12 @@ def run_continuous_collector(
             cycle += 1
             last_seen = cursors.load()
             events, updated = collector.collect_since(last_seen)
+            last_event_time = None
             if events:
                 # Commit cursors ONLY after pipeline processing succeeds without raising.
                 result = orchestrator.process_raw_events(events, include_history=True)
                 cursors.save(updated)
+                last_event_time = datetime.now(timezone.utc).isoformat()
                 print(
                     f"Processed {result['processed_events_count']} new events | "
                     f"alerts={result['alerts_count']} deviations={result['deviations_count']} "
@@ -107,6 +110,17 @@ def run_continuous_collector(
                 )
             else:
                 print("No new events.")
+            if orchestrator.evidence_forwarder is not None:
+                try:
+                    flush_res = orchestrator.evidence_forwarder.flush()
+                    if flush_res.get("sent"):
+                        print(f"Forwarded {flush_res['sent']} event(s) to remote evidence server.")
+                    orchestrator.evidence_forwarder.send_heartbeat(
+                        source_status={ch: "ok" for ch in channels},
+                        last_event_time=last_event_time,
+                    )
+                except Exception as exc:
+                    print(f"Evidence forwarding warning: {exc}")
             if archive_dir and archive_interval_cycles > 0 and cycle % archive_interval_cycles == 0:
                 arch = orchestrator.event_store.rotate_and_archive(
                     retention_days=retention_days,

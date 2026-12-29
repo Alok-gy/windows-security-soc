@@ -152,12 +152,21 @@ def create_evidence_app(
         device_id = str(payload.get("device_id") or agent_id).strip()
         if device_id != agent_id:
             raise HTTPException(status_code=403, detail="device_id does not match authenticated X-Agent-Id")
+        try:
+            backlog = max(0, int(payload.get("queue_backlog") or 0))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="queue_backlog must be an integer") from exc
+        src_status = payload.get("source_status")
+        if src_status is None:
+            src_status = {}
+        elif not isinstance(src_status, dict) or len(src_status) > 50:
+            raise HTTPException(status_code=400, detail="source_status must be an object with at most 50 entries")
         now_iso = datetime.now(timezone.utc).isoformat()
         record = {
             "device_id": device_id,
-            "source_status": payload.get("source_status") or {},
+            "source_status": src_status,
             "last_event_time": payload.get("last_event_time"),
-            "queue_backlog": int(payload.get("queue_backlog") or 0),
+            "queue_backlog": backlog,
             "received_at": now_iso,
         }
         with hb_lock:
@@ -165,7 +174,8 @@ def create_evidence_app(
         return {"status": "ok", "heartbeat": record}
 
     @app.get("/v1/health/agents")
-    def list_agent_health() -> dict[str, Any]:
+    def list_agent_health(request: Request) -> dict[str, Any]:
+        _authenticate(request)
         now = datetime.now(timezone.utc)
         agents: list[dict[str, Any]] = []
         with hb_lock:
@@ -195,7 +205,8 @@ def create_evidence_app(
         return {"agents": agents, "count": len(agents)}
 
     @app.get("/v1/checkpoints")
-    def get_checkpoints() -> dict[str, Any]:
+    def get_checkpoints(request: Request) -> dict[str, Any]:
+        _authenticate(request)
         ckpts = ledger.list_checkpoints()
         return {"checkpoints": ckpts, "count": len(ckpts)}
 

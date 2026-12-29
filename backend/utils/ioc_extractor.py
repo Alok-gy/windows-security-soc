@@ -34,10 +34,16 @@ def extract_iocs(events: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
     hostnames: list[str] = []
 
     for event in events:
-        for field in ("source_ip", "destination_ip", "ip"):
-            value = _clean(event.get(field))
-            if value and _is_ip(value) and value not in ip_addresses:
-                ip_addresses.append(value)
+        meta = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+        for value in (
+            event.get("source_ip"),
+            event.get("destination_ip"),
+            event.get("ip"),
+            meta.get("destination_ip"),
+        ):
+            cleaned = _clean(value)
+            if cleaned and _is_ip(cleaned) and cleaned not in ip_addresses:
+                ip_addresses.append(cleaned)
         url_value = _clean(event.get("url"))
         if url_value:
             for match in _URL_RE.findall(url_value):

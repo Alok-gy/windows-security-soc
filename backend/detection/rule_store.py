@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+
+from backend.utils.db import connect_sqlite
 from contextlib import contextmanager
 from typing import Any, Iterator
 
@@ -19,7 +21,7 @@ class DetectionRuleStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

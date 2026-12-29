@@ -1,5 +1,11 @@
 import ipaddress
+import re
 import sqlite3
+from backend.utils.db import connect_sqlite
+
+_BLOCK_IP_RE = re.compile(r'\b(?:block|firewall|ips?|blacklist|drop)\b')
+_DISABLE_ACCOUNT_RE = re.compile(r'\b(?:disable|lockout|lock\s+account|accounts?|users?|credentials?|passwords?|reset)\b')
+_ISOLATE_HOST_RE = re.compile(r'\b(?:isolate|quarantine|hosts?|endpoints?|contain|ransomware)\b')
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -26,7 +32,7 @@ class SOARStore:
 
     @contextmanager
     def _connect(self):
-        conn = sqlite3.connect(self.db_path)
+        conn = connect_sqlite(self.db_path)
         conn.row_factory = sqlite3.Row
         try:
             with conn:
@@ -261,10 +267,13 @@ class SOARStore:
 
 
 class SOARPlaybookEngine:
-    """Executes safe automated containment playbooks when analysts approve mitigations."""
+    """Executes safe containment playbooks (audited SQLite simulation or opt-in Windows Firewall)."""
 
-    def __init__(self, db_path: str = "events.db") -> None:
+    def __init__(self, db_path: str = "events.db", firewall: Any = None) -> None:
+        from backend.soar.firewall import WindowsFirewallEnforcer
+
         self.store = SOARStore(db_path)
+        self.firewall = firewall if firewall is not None else WindowsFirewallEnforcer()
 
     def execute_for_approval(
         self,
@@ -298,36 +307,53 @@ class SOARPlaybookEngine:
         blocked: list[dict[str, Any]] = []
         quarantined: list[dict[str, Any]] = []
 
-        if any(kw in text_lower for kw in ("block", "firewall", "ip", "blacklist", "drop")):
+        if _BLOCK_IP_RE.search(text_lower):
             for ip in candidate_ips[:5]:
-                rec = self.store.block_ip(
-                    ip=ip,
-                    reason=f"Approved mitigation on Incident #{incident_id}: {action_text}",
-                    incident_id=incident_id,
-                    source="soar_playbook",
-                )
-                blocked.append(rec)
-                if watchlist_store is not None:
-                    try:
-                        if hasattr(watchlist_store, "add"):
-                            watchlist_store.add(ip, label=f"SOAR Blocked (Incident #{incident_id})", source="soar")
-                        elif hasattr(watchlist_store, "add_ip"):
-                            watchlist_store.add_ip(ip, f"SOAR Blocked (Incident #{incident_id})", source="soar")
-                    except Exception:
-                        pass
+                fw_res = self.firewall.block_ip(ip)
+                if fw_res.get("blocked_by_guardrail") or fw_res.get("error"):
+                    log_status = "skipped" if fw_res.get("blocked_by_guardrail") else "failed"
+                    detail = (
+                        f"Skipped blocking IP {ip} (guardrail: {fw_res.get('reason')})"
+                        if fw_res.get("blocked_by_guardrail")
+                        else f"Failed to block IP {ip} in Windows Firewall ({fw_res.get('error')})"
+                    )
+                else:
+                    rec = self.store.block_ip(
+                        ip=ip,
+                        reason=f"Approved mitigation on Incident #{incident_id}: {action_text}",
+                        incident_id=incident_id,
+                        source="soar_playbook",
+                    )
+                    rec["firewall"] = fw_res
+                    blocked.append(rec)
+                    if watchlist_store is not None:
+                        try:
+                            if hasattr(watchlist_store, "add"):
+                                watchlist_store.add(ip, label=f"SOAR Blocked (Incident #{incident_id})", source="soar")
+                            elif hasattr(watchlist_store, "add_ip"):
+                                watchlist_store.add_ip(ip, f"SOAR Blocked (Incident #{incident_id})", source="soar")
+                        except Exception:
+                            pass
+                    fw_note = (
+                        f"Windows Firewall rule added ({', '.join(fw_res.get('rules', []))})"
+                        if fw_res.get("enforced")
+                        else "audited simulation mode"
+                    )
+                    log_status = "executed"
+                    detail = f"Blocked IP {ip} ({fw_note})"
                 executed.append(
                     self.store.log_execution(
                         incident_id=incident_id,
                         action_index=action_index,
                         playbook_name="block_malicious_ip",
                         target=ip,
-                        status="executed",
-                        details=f"Blocked IP {ip} on active firewall blocklist",
+                        status=log_status,
+                        details=detail,
                     )
                 )
 
-        if any(kw in text_lower for kw in ("disable", "lockout", "lock account", "account", "user", "credential", "password", "reset")):
-            targets = candidate_users[:3] or ["compromised-user"]
+        if _DISABLE_ACCOUNT_RE.search(text_lower):
+            targets = candidate_users[:3]
             for user in targets:
                 rec = self.store.quarantine_asset(
                     asset_type="account",
@@ -347,7 +373,7 @@ class SOARPlaybookEngine:
                     )
                 )
 
-        if any(kw in text_lower for kw in ("isolate", "quarantine", "host", "endpoint", "contain", "ransomware")):
+        if _ISOLATE_HOST_RE.search(text_lower):
             host = "workstation-local"
             for entry in timeline:
                 host_val = entry.get("hostname") or entry.get("host") or entry.get("computer_name")

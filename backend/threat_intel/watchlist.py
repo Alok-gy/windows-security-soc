@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import sqlite3
+
+from backend.utils.db import connect_sqlite
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Iterator
@@ -27,7 +29,7 @@ class SuspiciousIPStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

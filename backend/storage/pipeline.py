@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import random
 import sqlite3
+from backend.utils.db import connect_sqlite
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
@@ -46,7 +47,7 @@ class PipelineStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -428,6 +429,7 @@ class PipelineOrchestrator:
         self,
         db_path: str = "events.db",
         threat_intel_dispatcher: ThreatIntelDispatcher | None = None,
+        evidence_forwarder: Any = None,
     ) -> None:
         self.db_path = db_path
         self.event_store = SQLiteEventStore(db_path)
@@ -438,8 +440,15 @@ class PipelineOrchestrator:
         self.report_store = PipelineStore(db_path)
         self.ml_store = MLAnomalyStore(db_path)
         self.suspicious_ip_store = SuspiciousIPStore(db_path)
+        from backend.evidence.forwarder import EvidenceForwarder
         from backend.soar.playbook_engine import SOARPlaybookEngine
+
         self.soar_engine = SOARPlaybookEngine(db_path)
+        self.evidence_forwarder = (
+            evidence_forwarder
+            if evidence_forwarder is not None
+            else EvidenceForwarder.from_env(db_path=db_path)
+        )
 
         self.detection_engine = DetectionEngine()
         self.baseline_engine = BaselineEngine()
@@ -455,7 +464,7 @@ class PipelineOrchestrator:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()
@@ -479,10 +488,23 @@ class PipelineOrchestrator:
             seed_default_rules(self)
             self.report_store.set_meta("default_rules_seeded", "1")
         normalized_list = []
+        evidence_enqueued = 0
         for raw in raw_events:
             norm = normalize_event(raw)
-            self.event_store.store_event(norm)
+            _, inserted_new = self.event_store.store_event_with_status(norm)
             normalized_list.append(norm)
+            if inserted_new and self.evidence_forwarder is not None:
+                try:
+                    self.evidence_forwarder.enqueue(
+                        event_id=str(norm.get("event_id") or f"ev-{norm.get('timestamp')}"),
+                        source=str(norm.get("event_type") or "Windows"),
+                        event_time=norm.get("timestamp"),
+                        payload=norm,
+                    )
+                    evidence_enqueued += 1
+                except Exception as exc:
+                    import logging
+                    logging.getLogger(__name__).warning("Failed to enqueue event for evidence forwarding: %s", exc)
 
         detection_rules = self.detection_store.list(enabled_only=True)
         baseline_rules = self.baseline_store.list(enabled_only=True)
@@ -697,6 +719,7 @@ class PipelineOrchestrator:
             "ml_anomalies_count": len(ml_anomalies),
             "ml_normal_count": len(ml_results) - len(ml_anomalies),
             "ml_anomalies": [item.to_dict() for item in ml_anomalies],
+            "evidence_enqueued": evidence_enqueued,
             "incidents_count": len(processed_incidents),
             "incidents": processed_incidents,
         }

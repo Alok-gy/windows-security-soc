@@ -227,8 +227,10 @@ class TestSentinelXEvidenceLedgerAndServer(unittest.TestCase):
             )
             client = TestClient(app)
 
-            # Missing auth -> 401
+            # Missing auth -> 401 (including read-only health/checkpoint endpoints)
             self.assertEqual(client.post("/v1/events", json={"events": []}).status_code, 401)
+            self.assertEqual(client.get("/v1/health/agents").status_code, 401)
+            self.assertEqual(client.get("/v1/checkpoints").status_code, 401)
 
             headers = {"X-Agent-Id": "laptop-01", "X-Agent-Token": "tok-123"}
             batch = {
@@ -257,7 +259,7 @@ class TestSentinelXEvidenceLedgerAndServer(unittest.TestCase):
                 headers=headers,
             )
             self.assertEqual(hb.status_code, 200)
-            agents = client.get("/v1/health/agents").json()["agents"]
+            agents = client.get("/v1/health/agents", headers=headers).json()["agents"]
             self.assertEqual(agents[0]["status"], "active")
 
             # Verify tail truncation on active segment is detected via state.json mismatch
@@ -272,7 +274,7 @@ class TestSentinelXEvidenceLedgerAndServer(unittest.TestCase):
             with patch("backend.evidence.server.datetime") as mock_dt:
                 mock_dt.now.return_value = future
                 mock_dt.fromisoformat.side_effect = datetime.fromisoformat
-                stale = client.get("/v1/health/agents").json()["agents"][0]
+                stale = client.get("/v1/health/agents", headers=headers).json()["agents"][0]
                 self.assertEqual(stale["status"], "offline")
                 self.assertIn("outage, shutdown, or possible interference", stale["note"])
 

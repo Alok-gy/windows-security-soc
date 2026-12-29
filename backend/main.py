@@ -39,6 +39,7 @@ from backend.baseline.baseline_store import BaselineRuleStore
 from backend.collector.continuous_collector import CollectorCursorStore
 from backend.collector.ip_pool import FLAGGED_IPS, MIXED_IP_POOL, NOT_FLAGGED_IPS
 from backend.collector.simulator import generate_scenario
+from backend.collector.sysmon_collector import SysmonCollector
 from backend.collector.windows_event_collector import CollectorConfig, WindowsEventCollector
 from backend.detection.api import create_detection_router
 from backend.detection.rule_store import DetectionRuleStore
@@ -65,7 +66,7 @@ def _load_runtime_env() -> None:
             break
 
 
-ALLOWED_COLLECTOR_CHANNELS = ("Security", "System", "Application")
+ALLOWED_COLLECTOR_CHANNELS = ("Security", "System", "Application", "Sysmon")
 SESSION_TTL_SECONDS = 86400 * 7
 DEFAULT_ALLOWED_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000")
 logger = logging.getLogger(__name__)
@@ -251,8 +252,10 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
             csrf_cookie = request.cookies.get("soc_csrf")
             csrf_header = request.headers.get("x-csrf-token")
-            if csrf_cookie and csrf_header is not None and not hmac.compare_digest(csrf_cookie, csrf_header):
-                return JSONResponse(status_code=403, content={"detail": "Invalid CSRF token"})
+            uses_bearer = (request.headers.get("authorization") or "").lower().startswith("bearer ")
+            if csrf_cookie and not uses_bearer and path != "/api/auth/login":
+                if not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+                    return JSONResponse(status_code=403, content={"detail": "Invalid CSRF token"})
 
         if auth_enabled and method != "OPTIONS" and path.startswith("/api/"):
             open_paths = {"/api/auth/status", "/api/auth/login", "/api/auth/logout"}
@@ -415,13 +418,30 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
     @application.post("/api/events/collect")
     def collect_windows_events(channels: list[str] = Query(default=["System", "Application"])) -> dict[str, Any]:
-        """Trigger one live batch collection from Windows Event Logs using stored cursors."""
+        """Trigger one live batch collection from Windows Event Logs / Sysmon using stored cursors."""
         try:
-            config = CollectorConfig(channels=tuple(channels), records_per_channel=20)
-            collector = WindowsEventCollector(config)
+            valid_channels = _sanitize_channels(channels)
+            win_channels = tuple(ch for ch in valid_channels if ch != "Sysmon")
             cursors = CollectorCursorStore(orchestrator.db_path)
-            raw_events, updated_cursors = collector.collect_since(cursors.load())
-            pipeline_result = orchestrator.process_raw_events(raw_events, include_history=False) if raw_events else {
+            saved_cursors = cursors.load()
+            raw_events: list[dict[str, Any]] = []
+            updated_cursors = dict(saved_cursors)
+
+            if win_channels:
+                config = CollectorConfig(channels=win_channels, records_per_channel=20)
+                collector = WindowsEventCollector(config)
+                win_events, win_updated = collector.collect_since(saved_cursors)
+                raw_events.extend(win_events)
+                updated_cursors.update(win_updated)
+            if "Sysmon" in valid_channels:
+                sysmon_events, new_sysmon_cursor = SysmonCollector(max_records=50).collect_since(
+                    int(saved_cursors.get("Sysmon", 0))
+                )
+                raw_events.extend(sysmon_events)
+                if new_sysmon_cursor > int(saved_cursors.get("Sysmon", 0)):
+                    updated_cursors["Sysmon"] = new_sysmon_cursor
+
+            pipeline_result = orchestrator.process_raw_events(raw_events, include_history=True) if raw_events else {
                 "processed_events_count": 0,
                 "alerts_count": 0,
                 "deviations_count": 0,
@@ -431,6 +451,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             if raw_events:
                 cursors.save(updated_cursors)
             return {"status": "success", "collected": len(raw_events), "pipeline": pipeline_result}
+        except HTTPException:
+            raise
         except Exception:
             logger.exception("Windows event collection failed")
             raise HTTPException(status_code=500, detail="Windows event collection failed due to an internal error")
@@ -541,22 +563,63 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
     @application.get("/api/soar/status")
     def get_soar_status() -> dict[str, Any]:
-        """Return active IP blocklist, quarantined assets, and SOAR execution log."""
-        return orchestrator.soar_engine.store.get_status()
+        """Return active IP blocklist, quarantined assets, SOAR execution log, and enforcement mode."""
+        return {
+            **orchestrator.soar_engine.store.get_status(),
+            "enforcement_mode": orchestrator.soar_engine.firewall.mode,
+            "live_firewall_enabled": orchestrator.soar_engine.firewall.enabled,
+        }
+
+    @application.get("/api/evidence/status")
+    def get_evidence_forwarder_status() -> dict[str, Any]:
+        """Return remote evidence forwarder configuration & queue status (no secrets exposed)."""
+        fwd = orchestrator.evidence_forwarder
+        if fwd is None:
+            return {
+                "enabled": False,
+                "reason": "Set EVIDENCE_SERVER_URL, EVIDENCE_DEVICE_ID, and EVIDENCE_AGENT_TOKEN to enable automatic off-host forwarding.",
+            }
+        return fwd.get_status()
+
+    @application.post("/api/evidence/flush")
+    def flush_evidence_forwarder() -> dict[str, Any]:
+        fwd = orchestrator.evidence_forwarder
+        if fwd is None:
+            raise HTTPException(status_code=400, detail="Remote evidence forwarder is not configured")
+        return fwd.flush()
 
     @application.post("/api/soar/block-ip")
     def soar_block_ip(payload: dict[str, Any]) -> dict[str, Any]:
         ip = str(payload.get("ip") or "").strip()
         reason = str(payload.get("reason") or "Manual analyst block").strip()
         try:
+            fw_res = orchestrator.soar_engine.firewall.block_ip(ip)
+            if fw_res.get("blocked_by_guardrail") or fw_res.get("error"):
+                log_status = "skipped" if fw_res.get("blocked_by_guardrail") else "failed"
+                fw_note = (
+                    f" [guardrail: {fw_res.get('reason')}]"
+                    if fw_res.get("blocked_by_guardrail")
+                    else f" [firewall error: {fw_res.get('error')}]"
+                )
+                orchestrator.soar_engine.store.log_execution(
+                    incident_id=None,
+                    action_index=None,
+                    playbook_name="manual_block_ip",
+                    target=ip,
+                    status=log_status,
+                    details=f"Did not block IP {ip}: {reason}{fw_note}",
+                )
+                return {"ip": ip, "status": log_status, "reason": reason, "firewall": fw_res}
             rec = orchestrator.soar_engine.store.block_ip(ip=ip, reason=reason, source="manual")
+            rec["firewall"] = fw_res
+            fw_note = " [Windows Firewall enforced]" if fw_res.get("enforced") else " [audited simulation]"
             orchestrator.soar_engine.store.log_execution(
                 incident_id=None,
                 action_index=None,
                 playbook_name="manual_block_ip",
                 target=ip,
                 status="executed",
-                details=f"Manually blocked IP {ip}: {reason}",
+                details=f"Manually blocked IP {ip}: {reason}{fw_note}",
             )
             return rec
         except ValueError as exc:
@@ -564,11 +627,12 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
 
     @application.post("/api/soar/unblock-ip")
     def soar_unblock_ip(payload: dict[str, Any]) -> dict[str, Any]:
-        """Unblock an IP address from the active blocklist."""
+        """Unblock an IP address from the active blocklist (and Windows Firewall when enabled)."""
         ip = str(payload.get("ip") or "").strip()
         res = orchestrator.soar_engine.store.unblock_ip(ip)
         if res is None:
             raise HTTPException(status_code=404, detail="Blocked IP not found")
+        res["firewall"] = orchestrator.soar_engine.firewall.unblock_ip(ip)
         return res
 
     @application.post("/api/soar/restore-asset")
@@ -684,15 +748,29 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     collector_thread: dict[str, Any] = {"thread": None, "stop": None}
 
     def _collector_loop(stop_event: threading.Event, channels: tuple[str, ...]) -> None:
+        win_channels = tuple(ch for ch in channels if ch != "Sysmon")
+        include_sysmon = "Sysmon" in channels
         while not stop_event.is_set():
             try:
                 cursor_store = CollectorCursorStore(db_path)
                 cursors = cursor_store.load()
-                records_limit = 25 if cursors else 10
-                collector = WindowsEventCollector(
-                    CollectorConfig(channels=channels, records_per_channel=records_limit)
-                )
-                raw_events, new_cursors = collector.collect_since(last_record_numbers=cursors)
+                raw_events: list[dict[str, Any]] = []
+                new_cursors = dict(cursors)
+                if win_channels:
+                    records_limit = 25 if cursors else 10
+                    collector = WindowsEventCollector(
+                        CollectorConfig(channels=win_channels, records_per_channel=records_limit)
+                    )
+                    win_events, win_cursors = collector.collect_since(last_record_numbers=cursors)
+                    raw_events.extend(win_events)
+                    new_cursors.update(win_cursors)
+                if include_sysmon:
+                    sysmon_events, new_sysmon_cursor = SysmonCollector(max_records=50).collect_since(
+                        int(cursors.get("Sysmon", 0))
+                    )
+                    raw_events.extend(sysmon_events)
+                    if new_sysmon_cursor > int(cursors.get("Sysmon", 0)):
+                        new_cursors["Sysmon"] = new_sysmon_cursor
                 if stop_event.is_set():
                     break
                 if raw_events:
@@ -701,20 +779,34 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
                     break
                 if new_cursors:
                     cursor_store.save(new_cursors)
-                collector_state["cycles"] += 1
-                collector_state["last_events_count"] = len(raw_events)
-                collector_state["last_run_at"] = datetime.now(timezone.utc).isoformat()
-                collector_state["last_error"] = None
+                if orchestrator.evidence_forwarder is not None:
+                    try:
+                        orchestrator.evidence_forwarder.flush()
+                        orchestrator.evidence_forwarder.send_heartbeat(
+                            source_status={ch: "ok" for ch in channels},
+                            last_event_time=datetime.now(timezone.utc).isoformat() if raw_events else None,
+                        )
+                    except Exception as fwd_exc:
+                        logger.warning("Evidence forwarding cycle warning: %s", fwd_exc)
+                with collector_lock:
+                    collector_state["cycles"] += 1
+                    collector_state["last_events_count"] = len(raw_events)
+                    collector_state["last_run_at"] = datetime.now(timezone.utc).isoformat()
+                    collector_state["last_error"] = None
             except Exception as exc:
-                collector_state["last_error"] = str(exc)
-            stop_event.wait(collector_state["interval_seconds"])
+                with collector_lock:
+                    collector_state["last_error"] = str(exc)
+            with collector_lock:
+                wait_seconds = collector_state["interval_seconds"]
+            stop_event.wait(wait_seconds)
         with collector_lock:
             if collector_thread.get("stop") is stop_event:
                 collector_state["running"] = False
 
     @application.get("/api/collector/status")
     def get_collector_status() -> dict[str, Any]:
-        return dict(collector_state)
+        with collector_lock:
+            return dict(collector_state)
 
     @application.post("/api/collector/start")
     def start_live_collector(
@@ -722,7 +814,14 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         channels: list[str] = Query(default=["System", "Application"]),
     ) -> dict[str, Any]:
         valid_channels = _sanitize_channels(channels)
-        access = WindowsEventCollector(CollectorConfig(channels=valid_channels)).check_channel_access(valid_channels)
+        win_only = [ch for ch in valid_channels if ch != "Sysmon"]
+        access = (
+            WindowsEventCollector(CollectorConfig(channels=tuple(win_only))).check_channel_access(win_only)
+            if win_only
+            else {}
+        )
+        if "Sysmon" in valid_channels:
+            access["Sysmon"] = SysmonCollector.is_available()
         admin_blocked = [ch for ch, info in access.items() if info.get("requires_admin")]
         admin_warning = (
             f"{', '.join(admin_blocked)} channel requires running the server as Administrator."

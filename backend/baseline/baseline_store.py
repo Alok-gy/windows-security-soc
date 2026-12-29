@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+
+from backend.utils.db import connect_sqlite
 from contextlib import contextmanager
 from typing import Iterator
 
@@ -18,7 +20,7 @@ class BaselineRuleStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.db_path)
+        connection = connect_sqlite(self.db_path)
         try:
             yield connection
             connection.commit()

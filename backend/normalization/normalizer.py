@@ -12,7 +12,7 @@ WINDOWS_EVENT_MAPPINGS: dict[int, dict[str, Any]] = {
         "action": "login_success",
         "status": "success",
         "username_index": 5,
-        "source_ip_index": 17,
+        "source_ip_index": 18,
     },
     4625: {
         "event_type": "Authentication",
@@ -181,6 +181,10 @@ def normalize_event(raw_event: Dict[str, Any]) -> Dict[str, Any]:
         metadata["event_category"] = raw_event["event_category"]
     if event_code is not None:
         metadata["windows_event_id"] = event_code
+    if isinstance(raw_event.get("sysmon_data"), dict):
+        for k, v in raw_event["sysmon_data"].items():
+            if v is not None:
+                metadata[k] = v
     normalized["metadata"] = metadata
 
     return normalized
@@ -203,7 +207,16 @@ def _event_instance_id(raw_event: Dict[str, Any]) -> str | None:
         channel = raw_event.get("channel") or "unknown-channel"
         return f"{host}:{channel}:{record_number}"
     event_id = raw_event.get("event_id")
-    return str(event_id) if event_id is not None else None
+    if event_id is None:
+        return None
+    # Preserve unique string/UUID event IDs (e.g. simulator events), but never
+    # collapse unrelated Windows events onto a bare numeric Event ID like 4625.
+    if isinstance(event_id, int):
+        return None
+    text = str(event_id).strip()
+    if not text or text.isdigit():
+        return None
+    return text
 
 
 def _string_at(strings: Any, index: Any) -> str | None:

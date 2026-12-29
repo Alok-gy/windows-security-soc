@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
+from backend.utils.db import connect_sqlite
 import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
 import requests
 
@@ -40,12 +43,53 @@ class EvidenceForwarder:
         self.max_retries = max(1, int(max_retries))
         self.backoff_base_seconds = float(backoff_base_seconds)
         self.dropped_count = 0
+        self.total_sent = 0
+        self.last_flush_at: str | None = None
+        self.last_error: str | None = None
         self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
         self._init_db()
+
+    @classmethod
+    def from_env(cls, db_path: str = "events.db") -> "EvidenceForwarder | None":
+        """Create a forwarder when EVIDENCE_SERVER_URL, EVIDENCE_DEVICE_ID, and EVIDENCE_AGENT_TOKEN are set."""
+        server_url = os.environ.get("EVIDENCE_SERVER_URL", "").strip()
+        device_id = os.environ.get("EVIDENCE_DEVICE_ID", "").strip()
+        agent_token = os.environ.get("EVIDENCE_AGENT_TOKEN", "").strip()
+        if not (server_url and device_id and agent_token):
+            return None
+        try:
+            max_q = int(os.environ.get("EVIDENCE_MAX_QUEUE", "5000"))
+        except ValueError:
+            max_q = 5000
+        parsed = urlparse(server_url)
+        host = (parsed.hostname or '').lower()
+        if parsed.scheme == 'http' and host not in {'127.0.0.1', 'localhost', '::1'}:
+            logger.warning('EVIDENCE_SERVER_URL uses plaintext HTTP for non-loopback host %r; use HTTPS.', host)
+        return cls(
+            db_path=db_path,
+            server_url=server_url,
+            device_id=device_id,
+            agent_token=agent_token,
+            max_queue_size=max_q,
+        )
+
+    def get_status(self) -> dict[str, Any]:
+        return {
+            "enabled": True,
+            "server_url": self.server_url,
+            "device_id": self.device_id,
+            "queue_backlog": self.queue_backlog(),
+            "max_queue_size": self.max_queue_size,
+            "total_sent": self.total_sent,
+            "dropped_count": self.dropped_count,
+            "last_flush_at": self.last_flush_at,
+            "last_error": self.last_error,
+        }
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = connect_sqlite(self.db_path)
         try:
             yield conn
             conn.commit()
@@ -141,63 +185,90 @@ class EvidenceForwarder:
 
     def flush(self, batch_size: int = 100) -> dict[str, Any]:
         """Deliver queued events in sequence order with exponential backoff."""
-        with self._lock, self._connect() as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(
-                "SELECT * FROM evidence_queue ORDER BY sequence_number ASC LIMIT ?",
-                (max(1, min(batch_size, 500)),),
-            ).fetchall()
+        with self._flush_lock:
+            with self._lock, self._connect() as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(
+                    "SELECT * FROM evidence_queue ORDER BY sequence_number ASC LIMIT ?",
+                    (max(1, min(batch_size, 500)),),
+                ).fetchall()
 
-        if not rows:
-            return {"sent": 0, "remaining": 0, "dropped": self.dropped_count}
+            if not rows:
+                return {"sent": 0, "remaining": 0, "dropped": self.dropped_count}
 
-        events = [
-            {
-                "device_id": self.device_id,
-                "event_id": r["event_id"],
-                "source": r["source"],
-                "event_time": r["event_time"],
-                "sequence_number": int(r["sequence_number"]),
-                "payload": json.loads(r["payload_json"]),
+            events = [
+                {
+                    "device_id": self.device_id,
+                    "event_id": r["event_id"],
+                    "source": r["source"],
+                    "event_time": r["event_time"],
+                    "sequence_number": int(r["sequence_number"]),
+                    "payload": json.loads(r["payload_json"]),
+                }
+                for r in rows
+            ]
+
+            last_err: Exception | None = None
+            for attempt in range(self.max_retries):
+                try:
+                    resp = requests.post(
+                        f"{self.server_url}/v1/events",
+                        json={"events": events},
+                        headers=self._headers(),
+                        timeout=self.timeout_seconds,
+                    )
+                    if resp.status_code in (200, 201):
+                        seqs = [int(r["sequence_number"]) for r in rows]
+                        with self._lock, self._connect() as conn:
+                            ph = ", ".join("?" for _ in seqs)
+                            conn.execute(f"DELETE FROM evidence_queue WHERE sequence_number IN ({ph})", seqs)
+                        self.total_sent += len(seqs)
+                        self.last_flush_at = datetime.now(timezone.utc).isoformat()
+                        self.last_error = None
+                        return {
+                            "sent": len(seqs),
+                            "status_code": resp.status_code,
+                            "remaining": self.queue_backlog(),
+                            "dropped": self.dropped_count,
+                        }
+                    if resp.status_code == 409:
+                        accepted_count = 0
+                        detail = resp.text[:200]
+                        try:
+                            body = resp.json()
+                            accepted_count = max(0, min(int(body.get("accepted_count") or 0), len(rows)))
+                            if body.get("detail"):
+                                detail = str(body["detail"])
+                        except Exception:
+                            pass
+                        accepted_seqs = [int(r["sequence_number"]) for r in rows[:accepted_count]]
+                        if accepted_seqs:
+                            with self._lock, self._connect() as conn:
+                                ph = ", ".join("?" for _ in accepted_seqs)
+                                conn.execute(f"DELETE FROM evidence_queue WHERE sequence_number IN ({ph})", accepted_seqs)
+                            self.total_sent += len(accepted_seqs)
+                            self.last_flush_at = datetime.now(timezone.utc).isoformat()
+                        self.last_error = f"Server reported replay/409 (accepted {accepted_count}/{len(rows)}): {detail}"
+                        return {
+                            "sent": len(accepted_seqs),
+                            "status_code": 409,
+                            "error": self.last_error,
+                            "remaining": self.queue_backlog(),
+                            "dropped": self.dropped_count,
+                        }
+                    last_err = RuntimeError(f"Evidence server returned HTTP {resp.status_code}: {resp.text[:200]}")
+                except Exception as exc:
+                    last_err = exc
+                if attempt + 1 < self.max_retries:
+                    time.sleep(self.backoff_base_seconds * (2 ** attempt))
+
+            self.last_error = str(last_err) if last_err else "unknown error"
+            return {
+                "sent": 0,
+                "error": self.last_error,
+                "remaining": self.queue_backlog(),
+                "dropped": self.dropped_count,
             }
-            for r in rows
-        ]
-
-        last_err: Exception | None = None
-        for attempt in range(self.max_retries):
-            try:
-                resp = requests.post(
-                    f"{self.server_url}/v1/events",
-                    json={"events": events},
-                    headers=self._headers(),
-                    timeout=self.timeout_seconds,
-                )
-                if resp.status_code in (200, 201, 409):
-                    seqs = [int(r["sequence_number"]) for r in rows]
-                    with self._lock, self._connect() as conn:
-                        placeholders = ", ".join("?" for _ in seqs)
-                        conn.execute(
-                            f"DELETE FROM evidence_queue WHERE sequence_number IN ({placeholders})",
-                            seqs,
-                        )
-                    return {
-                        "sent": len(seqs),
-                        "status_code": resp.status_code,
-                        "remaining": self.queue_backlog(),
-                        "dropped": self.dropped_count,
-                    }
-                last_err = RuntimeError(f"Evidence server returned HTTP {resp.status_code}: {resp.text[:200]}")
-            except Exception as exc:
-                last_err = exc
-            if attempt + 1 < self.max_retries:
-                time.sleep(self.backoff_base_seconds * (2 ** attempt))
-
-        return {
-            "sent": 0,
-            "error": str(last_err) if last_err else "unknown error",
-            "remaining": self.queue_backlog(),
-            "dropped": self.dropped_count,
-        }
 
     def send_heartbeat(
         self,
