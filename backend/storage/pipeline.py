@@ -740,6 +740,10 @@ class PipelineOrchestrator:
             "collector_cursors",
             "nids_flows",
             "nids_alerts",
+            "quarantined_files",
+            "agent_commands",
+            "agent_activity_log",
+            "blocked_domains",
         )
         with self._connection() as connection:
             existing = {

@@ -9,7 +9,7 @@
 param(
     [ValidateSet("Install", "Uninstall", "Status")]
     [string]$Action = "Install",
-    [string]$ExePath = "$PSScriptRoot\..\dist\WindowsSecuritySOC.exe",
+    [string]$ExePath = "",
     [string]$DataDir = "$env:ProgramData\WindowsSecuritySOC",
     [string]$ServiceName = "WindowsSecuritySOC"
 )
@@ -41,6 +41,16 @@ if ($Action -eq "Uninstall") {
     exit 0
 }
 
+if (-not $ExePath) {
+    $candidates = @(
+        (Join-Path $PSScriptRoot "WindowsSecuritySOC.exe"),
+        (Join-Path $PSScriptRoot "..\dist\WindowsSecuritySOC.exe")
+    )
+    $ExePath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $ExePath -or -not (Test-Path $ExePath)) {
+    throw "WindowsSecuritySOC.exe not found. Pass -ExePath <full path to WindowsSecuritySOC.exe>."
+}
 $resolvedExe = (Resolve-Path $ExePath).Path
 if ($nssm) {
     & nssm install $ServiceName $resolvedExe

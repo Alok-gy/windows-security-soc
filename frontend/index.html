@@ -1282,6 +1282,11 @@
           <span class="nav-label">NIDS Sensor</span>
           <span class="nav-badge critical" id="navNidsBadge">0</span>
         </button>
+        <button class="nav-item" data-view="agents" title="Endpoint Agents &amp; Quarantine (7)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span class="nav-label">Endpoint Agents</span>
+          <span class="nav-badge critical" id="navAgentsBadge">0</span>
+        </button>
 
         <div class="nav-section-label">Actions</div>
         <button class="nav-item" id="railOpenSimBtn" title="Launch Attack Simulator">
@@ -1324,6 +1329,10 @@
           <button class="telemetry-pill topbar-hide-sm" id="pillNids" title="Open NIDS Network Sensor">
             <span class="dot" id="nidsDot"></span>
             <span id="nidsPillText">NIDS: Idle</span>
+          </button>
+          <button class="telemetry-pill topbar-hide-sm" id="pillAgents" title="Open Endpoint Agents &amp; Quarantine">
+            <span class="dot" id="agentsDot"></span>
+            <span id="agentsPillText">Agents: 0</span>
           </button>
           <span class="telemetry-pill static topbar-hide-sm" id="pillCursor" title="Last telemetry refresh / polling sync">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -1706,7 +1715,7 @@
                 <span class="card-subtitle">Click any row to open the slide-over unified schema &amp; raw payload inspector</span>
               </div>
               <div class="flex items-center gap-2 wrap">
-                <input type="search" class="input" id="evSearchInput" placeholder="Search action, user, IP, process…" style="width:230px;">
+                <input type="search" class="input" id="evSearchInput" placeholder="Search event ID, 901, channel, user, IP, message…" style="width:280px;">
                 <select class="select" id="evStatusFilter" style="width:125px;">
                   <option value="all">All Status</option>
                   <option value="failed">Failed</option>
@@ -1938,6 +1947,153 @@
                   <button type="submit" class="btn btn-primary" id="nidsPcapBtn">Parse &amp; Inspect PCAP</button>
                 </form>
                 <div id="nidsPcapResult"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: ENDPOINT AGENTS & MALICIOUS FILE QUARANTINE -->
+        <section class="view-panel" id="view-agents" aria-label="Endpoint Agents and Malicious File Quarantine">
+          <div class="card">
+            <div class="card-body flex items-center justify-between gap-3 wrap">
+              <div class="flex items-center gap-3">
+                <div class="kpi-icon" style="--kpi-accent:#10B981;width:36px;height:36px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                </div>
+                <div>
+                  <div style="font-weight:600;color:var(--text-primary);">Real-Time Endpoint Agent &amp; Download Quarantine</div>
+                  <div class="muted" style="font-size:11.5px;">HMAC-authenticated host agents monitor Downloads, Desktop, and Temp folders; run hash, heuristic, TI, and ML scoring; and auto-quarantine or remove threats.</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 wrap">
+                <button class="btn btn-sm" id="agentsMlRetrainBtn" title="Retrain RandomForest File ML model from quarantine feedback">Retrain File ML</button>
+                <button class="btn btn-sm btn-success" id="agentsAiPostureBtn" title="Generate Gemini / Offline AI endpoint posture briefing">AI Posture Briefing</button>
+                <button class="btn btn-sm" id="agentsOpenBlocklistBtn">Hash Blocklist</button>
+                <button class="btn btn-sm btn-primary" id="agentsRefreshBtn">Refresh Agents</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-accent:#10B981">
+              <div class="kpi-top"><span class="kpi-label">Online Agents</span></div>
+              <div class="kpi-value" id="agtKpiOnline">0</div>
+              <div class="kpi-meta"><span id="agtKpiTotal">0 registered</span><span>HB &le;15s</span></div>
+            </div>
+            <div class="kpi-card" style="--kpi-accent:#F59E0B">
+              <div class="kpi-top"><span class="kpi-label">Degraded / Offline</span></div>
+              <div class="kpi-value" id="agtKpiOffline">0</div>
+              <div class="kpi-meta"><span id="agtKpiDegraded">0 degraded</span><span>&gt;30s = offline</span></div>
+            </div>
+            <div class="kpi-card" style="--kpi-accent:#F97316">
+              <div class="kpi-top"><span class="kpi-label">Quarantined Files</span></div>
+              <div class="kpi-value" id="agtKpiQuarantined">0</div>
+              <div class="kpi-meta"><span>Encrypted vault</span><span class="mono">.quarantined</span></div>
+            </div>
+            <div class="kpi-card" style="--kpi-accent:#F43F5E">
+              <div class="kpi-top"><span class="kpi-label">Removed / Purged</span></div>
+              <div class="kpi-value" id="agtKpiRemoved">0</div>
+              <div class="kpi-meta"><span>Permanent delete</span><span>Audited</span></div>
+            </div>
+            <div class="kpi-card" style="--kpi-accent:#38BDF8">
+              <div class="kpi-top"><span class="kpi-label">Pending Approval</span></div>
+              <div class="kpi-value" id="agtKpiPending">0</div>
+              <div class="kpi-meta"><span>Ask Approval mode</span><span>SOAR action</span></div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 wrap">
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" data-agent-tab="agents">Agents &amp; Activity</button>
+              <button class="tab-btn" data-agent-tab="quarantine">Quarantine &amp; Files</button>
+              <button class="tab-btn" data-agent-tab="webfilter">Remote Website Blocking (Web Filter)</button>
+            </div>
+          </div>
+
+          <!-- TAB 1: AGENTS & ACTIVITY -->
+          <div class="agent-tab-panel flex-col gap-3" id="agent-panel-agents" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card" id="agentsAiPostureCard" style="display:none;border-color:rgba(16,185,129,0.35);">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">AI Endpoint Posture Briefing</h2>
+                  <span class="card-subtitle" id="agentsAiPostureMeta">RandomForest File ML + AI Copilot</span>
+                </div>
+                <button class="btn btn-xs btn-ghost" id="closeAiPostureBtn">Dismiss</button>
+              </div>
+              <div class="card-body" id="agentsAiPostureBody"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">Connected Endpoint Agents</h2>
+                  <span class="card-subtitle">Live status, telemetry, watched paths, remediation policy, and remote containment controls</span>
+                </div>
+                <span class="badge" id="agentsCountBadge">0 Hosts</span>
+              </div>
+              <div class="card-body flush table-wrap" id="agentsTableWrap"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">Live Agent Activity Log</h2>
+                  <span class="card-subtitle">Registrations, scans, policy updates, remote commands, and containment acknowledgments</span>
+                </div>
+                <span class="badge" id="agtActivityBadge">0 Events</span>
+              </div>
+              <div class="card-body flush table-wrap" id="agtActivityTableWrap"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: QUARANTINE & FILES -->
+          <div class="agent-tab-panel" id="agent-panel-quarantine" style="display:none;flex-direction:column;gap:14px;">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">Malicious Downloads &amp; Quarantine Feed</h2>
+                  <span class="card-subtitle">Real-time detections with SHA-256 verification, threat verdict, action taken, and restore/purge controls</span>
+                </div>
+                <div class="flex items-center gap-2 wrap">
+                  <select class="select" id="agtQuarantineFilter" style="width:155px;">
+                    <option value="all">All Statuses</option>
+                    <option value="quarantined">Quarantined</option>
+                    <option value="pending_approval">Pending Approval</option>
+                    <option value="deleted">Removed</option>
+                    <option value="restored">Restored</option>
+                    <option value="purged">Purged</option>
+                  </select>
+                  <span class="badge critical" id="agtDetectionsBadge">0 Items</span>
+                </div>
+              </div>
+              <div class="card-body flush table-wrap" id="agtQuarantineTableWrap"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: REMOTE WEBSITE BLOCKING (WEB FILTER) -->
+          <div class="agent-tab-panel" id="agent-panel-webfilter" style="display:none;flex-direction:column;gap:14px;">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h2 class="card-title">Remote Website Blocking (Web Filter)</h2>
+                  <span class="card-subtitle">Idempotent managed hosts-file sinkholing &amp; DNS flush pushed to connected endpoint agents (requires Admin/root on target)</span>
+                </div>
+                <span class="badge high" id="wfActiveBadge">0 Active</span>
+              </div>
+              <div class="card-body">
+                <form id="wfBlockForm" class="flex items-center gap-2 wrap" style="margin-bottom:14px;">
+                  <select class="select" id="wfTargetSelect" style="min-width:240px;flex:1;">
+                    <option value="ALL_AGENTS">All Connected Systems</option>
+                  </select>
+                  <input class="input mono" id="wfDomainInput" placeholder="e.g. example.com or https://bad-site.org" style="min-width:220px;flex:1.4;" required>
+                  <input class="input" id="wfReasonInput" placeholder="Reason (optional, e.g. Phishing / Policy)" style="min-width:180px;flex:1;">
+                  <label class="flex items-center gap-1" style="cursor:pointer;font-size:11.5px;white-space:nowrap;">
+                    <input type="checkbox" id="wfSubdomainsInput" checked> Include www.
+                  </label>
+                  <button type="button" class="btn btn-sm" id="wfAiAnalyzeBtn">AI / ML Analyze</button>
+                  <button type="submit" class="btn btn-sm btn-danger">Block Website</button>
+                </form>
+                <div id="wfAiAnalyzeBox" style="display:none;margin-bottom:14px;"></div>
+                <div class="table-wrap" id="wfRulesTableWrap"></div>
               </div>
             </div>
           </div>
@@ -2174,27 +2330,32 @@
   <div class="backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal sm">
       <div class="modal-head">
-        <h2 id="authModalTitle">SOC Analyst Sign In</h2>
+        <h2 id="authModalTitle">Create SOC Analyst Account</h2>
         <button class="btn btn-ghost btn-icon" id="authCloseBtn" data-close-modal="authModal" aria-label="Close">✕</button>
       </div>
       <form id="authLoginForm">
         <div class="modal-body">
           <div class="callout info" id="authNotice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>Authenticate with your signed session credentials to access protected SOC telemetry endpoints.</span>
+            <span id="authNoticeText">First-time setup: create your SOC analyst account to access the dashboard.</span>
           </div>
           <div class="field">
             <label class="field-label" for="authUserInput">Username</label>
-            <input class="input mono" id="authUserInput" autocomplete="username" value="analyst" required>
+            <input class="input mono" id="authUserInput" autocomplete="username" placeholder="e.g. alok_admin" required>
           </div>
           <div class="field">
             <label class="field-label" for="authPassInput">Password</label>
-            <input type="password" class="input mono" id="authPassInput" autocomplete="current-password" required>
+            <input type="password" class="input mono" id="authPassInput" autocomplete="new-password" placeholder="Min 6 characters" required>
+          </div>
+          <div class="field" id="authConfirmWrap" style="display:none;">
+            <label class="field-label" for="authConfirmInput">Confirm Password</label>
+            <input type="password" class="input mono" id="authConfirmInput" autocomplete="new-password" placeholder="Re-enter password">
           </div>
           <div id="authErrorMsg" style="color:var(--sev-critical);font-size:12px;display:none;"></div>
         </div>
-        <div class="modal-foot">
-          <button type="submit" class="btn btn-primary" id="authSubmitBtn">Sign In</button>
+        <div class="modal-foot" style="justify-content:space-between;align-items:center;">
+          <button type="button" class="btn btn-ghost btn-xs" id="authModeToggleBtn">Already have an account? Sign In</button>
+          <button type="submit" class="btn btn-primary" id="authSubmitBtn">Sign Up</button>
         </div>
       </form>
     </div>
@@ -2334,6 +2495,69 @@
     </div>
   </div>
 
+
+  <div class="backdrop" id="agentScanModal" role="dialog" aria-modal="true" aria-labelledby="agentScanModalTitle">
+    <div class="modal sm">
+      <div class="modal-head">
+        <h2 id="agentScanModalTitle">On-Demand Endpoint Scan</h2>
+        <button class="btn btn-ghost btn-icon" data-close-modal="agentScanModal" aria-label="Close">✕</button>
+      </div>
+      <form id="agentScanForm">
+        <div class="modal-body">
+          <div class="field">
+            <label class="field-label" for="agentScanTargetInput">File or Directory Path (empty = all watched dirs)</label>
+            <input class="input mono" id="agentScanTargetInput" placeholder="e.g. C:\Users\analyst\Downloads">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close-modal="agentScanModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Queue Scan Command</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="backdrop" id="agentInspectModal" role="dialog" aria-modal="true" aria-labelledby="agentInspectModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="agentInspectModalTitle">Malicious File Forensic Details</h2>
+        <button class="btn btn-ghost btn-icon" data-close-modal="agentInspectModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="agentInspectBody"></div>
+      <div class="modal-foot" id="agentInspectFoot">
+        <button class="btn btn-ghost" data-close-modal="agentInspectModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="backdrop" id="agentBlocklistModal" role="dialog" aria-modal="true" aria-labelledby="agentBlocklistModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="agentBlocklistModalTitle">Malicious SHA-256 Hash Blocklist</h2>
+        <button class="btn btn-ghost btn-icon" data-close-modal="agentBlocklistModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="agentAddHashForm" class="flex items-center gap-2 wrap" style="margin-bottom:12px;">
+          <select class="select" id="agtHashTargetSelect" style="min-width:210px;flex:1;">
+            <option value="ALL_AGENTS">All Connected Systems</option>
+          </select>
+          <input class="input mono" id="agtHashInput" placeholder="64-char SHA-256 hex digest" style="flex:2;min-width:220px;" required>
+          <input class="input" id="agtHashLabelInput" placeholder="Label" style="flex:1;min-width:130px;" required>
+          <select class="select" id="agtHashSevInput" style="width:105px;">
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+          </select>
+          <button type="submit" class="btn btn-sm btn-danger">Block Hash</button>
+        </form>
+        <div class="table-wrap" id="agtBlocklistTableWrap"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close-modal="agentBlocklistModal">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
@@ -2359,6 +2583,7 @@
         { id: "T1562.002", name: "Disable Logging", tactic: "Defense Evasion", keywords: ["audit_policy_changed", "audit policy", "channel_access_error", "telemetry failure"] },
         { id: "T1498", name: "Network DoS", tactic: "Impact", keywords: ["syn flood", "nids_dos", "volumetric burst"] },
         { id: "T1190", name: "Exploit Web App", tactic: "Initial Access", keywords: ["sql injection", "sqli", "nids_web_attack", "web shell"] },
+        { id: "T1204.002", name: "Malicious File", tactic: "Execution", keywords: ["malicious file", "malicious_file_detected", "malicious_file_quarantined", "malicious_file_removed", "eicar", "quarantined", "double_extension"] },
         { id: "T1021.002", name: "SMB Lateral Move", tactic: "Lateral Movement", keywords: ["smb lateral", "nids_lateral_movement", "eternalblue"] },
       ];
 
@@ -2381,6 +2606,7 @@
         threatintel: { title: "Threat Intel & IOC Enrichment", crumb: "intel / vt·abuseipdb·otx" },
         events: { title: "Live Event Stream & Rule Studio", crumb: "detection / events.db" },
         nids: { title: "NIDS Network Intrusion Detection", crumb: "network / psutil·pcap·sigs" },
+        agents: { title: "Endpoint Agents & Quarantine", crumb: "endpoint / real-time·hmac·vault" },
       };
 
       const INCIDENTS_PER_PAGE = 12;
@@ -2417,6 +2643,13 @@
         nidsSigs: [],
         editingNidsSid: null,
         selectedEventObj: null,
+        agentsSummary: null,
+        quarantineItems: [],
+        agentActivity: [],
+        agentBlocklist: [],
+        webFilterRules: [],
+        agentTab: "agents",
+        scanTargetAgentId: null,
         confirmCallback: null,
         lastSync: null,
       };
@@ -2617,6 +2850,7 @@
         if (viewName === "threatintel") renderThreatIntelView();
         if (viewName === "events") renderEventsStudioView();
         if (viewName === "nids") renderNidsView();
+        if (viewName === "agents") renderAgentsView();
       }
 
       function switchSubtab(name) {
@@ -2645,13 +2879,30 @@
         updateAuthUI();
       }
 
+      let authMode = "login";
+      function setAuthMode(mode) {
+        authMode = mode === "signup" ? "signup" : "login";
+        const isSignup = authMode === "signup";
+        $("authModalTitle").textContent = isSignup ? "Create SOC Analyst Account" : "SOC Analyst Sign In";
+        $("authNoticeText").textContent = isSignup
+          ? (state.auth.needs_signup ? "First-time setup: create your SOC analyst account to unlock the dashboard." : "Create a new SOC analyst account (stored securely with PBKDF2-SHA256).")
+          : "Sign in with your SOC analyst credentials to access telemetry & containment controls.";
+        $("authConfirmWrap").style.display = isSignup ? "flex" : "none";
+        $("authConfirmInput").required = isSignup;
+        $("authPassInput").autocomplete = isSignup ? "new-password" : "current-password";
+        $("authSubmitBtn").textContent = isSignup ? "Sign Up" : "Sign In";
+        $("authModeToggleBtn").textContent = isSignup ? "Already have an account? Sign In" : "Need an account? Sign Up";
+        $("authErrorMsg").style.display = "none";
+      }
+
       function updateAuthUI() {
         const dot = $("authDot");
         const txt = $("authPillText");
         if (state.auth.auth_enabled && !state.auth.authenticated) {
           dot.className = "dot warning";
-          txt.textContent = "Sign In";
+          txt.textContent = state.auth.needs_signup ? "Sign Up" : "Sign In";
           $("authCloseBtn").style.display = "none";
+          setAuthMode(state.auth.needs_signup ? "signup" : "login");
         } else {
           dot.className = "dot healthy";
           txt.textContent = state.auth.username || "analyst";
@@ -2666,7 +2917,7 @@
         }
         try {
           const evLimit = Number($("evLimitSelect")?.value || 50);
-          const [overview, incidents, events, ml, soar, tiStatus, watchlist, rules, baselines, collector, nidsStatus, nidsAlerts, nidsFlows, nidsSigs] = await Promise.all([
+          const [overview, incidents, events, ml, soar, tiStatus, watchlist, rules, baselines, collector, nidsStatus, nidsAlerts, nidsFlows, nidsSigs, agentsSummary, quarantineItems, agentActivity, webFilterRules] = await Promise.all([
             apiFetch(`/api/overview?limit=20&active_page=1&closed_page=1`),
             apiFetch(`/api/incidents?limit=200`),
             apiFetch(`/api/events?limit=${evLimit}`),
@@ -2681,6 +2932,10 @@
             apiFetch(`/api/nids/alerts?limit=150`),
             apiFetch(`/api/nids/flows?limit=150`),
             apiFetch(`/api/nids/signatures`),
+            apiFetch(`/api/agents`).catch(() => null),
+            apiFetch(`/api/agents/quarantine?limit=150`).catch(() => []),
+            apiFetch(`/api/agents/activity?limit=100`).catch(() => []),
+            apiFetch(`/api/web-filter/rules`).catch(() => []),
           ]);
 
           state.overview = overview;
@@ -2697,6 +2952,10 @@
           state.nidsAlerts = Array.isArray(nidsAlerts) ? nidsAlerts : [];
           state.nidsFlows = Array.isArray(nidsFlows) ? nidsFlows : [];
           state.nidsSigs = Array.isArray(nidsSigs) ? nidsSigs : [];
+          state.agentsSummary = agentsSummary;
+          state.quarantineItems = Array.isArray(quarantineItems) ? quarantineItems : [];
+          state.agentActivity = Array.isArray(agentActivity) ? agentActivity : [];
+          state.webFilterRules = Array.isArray(webFilterRules) ? webFilterRules : [];
           state.lastSync = new Date();
 
           if (!state.selectedIncidentId && state.allIncidents.length > 0) {
@@ -2713,6 +2972,8 @@
           if (state.view === "threatintel") renderThreatIntelView();
           if (state.view === "events") renderEventsStudioView();
           if (state.view === "nids") renderNidsView();
+          if (state.view === "agents") renderAgentsView();
+          if ($("collectorModal")?.classList.contains("open")) renderCollectorModal();
         } catch (err) {
           if (!silent) toast("Telemetry refresh failed", err.message, "error");
         }
@@ -2849,6 +3110,12 @@
         $("navNidsBadge").textContent = nidsOpen;
         $("nidsDot").className = nidsRun ? "dot healthy pulse" : "dot";
         $("nidsPillText").textContent = nidsRun ? `NIDS: Live (${nidsOpen})` : `NIDS: Idle`;
+        const agtOnline = state.agentsSummary?.online_agents ?? 0;
+        const agtTotal = state.agentsSummary?.total_agents ?? 0;
+        const agtQ = (state.agentsSummary?.quarantined_count ?? 0) + (state.agentsSummary?.pending_approval_count ?? 0);
+        if ($("navAgentsBadge")) $("navAgentsBadge").textContent = agtQ > 0 ? agtQ : agtOnline;
+        if ($("agentsDot")) $("agentsDot").className = agtOnline > 0 ? "dot healthy pulse" : (agtTotal > 0 ? "dot warning" : "dot");
+        if ($("agentsPillText")) $("agentsPillText").textContent = agtOnline > 0 ? `Agents: ${agtOnline} Online` : `Agents: ${agtTotal}`;
       }
 
       /* =====================================================================
@@ -3346,10 +3613,11 @@
                   </div>
                   <div class="kv-item">
                     <span class="kv-k">Domains / URLs / Hashes</span>
-                    <div class="mono" style="font-size:11px;margin-top:4px;">
-                      ${[...(iocs.domains || []), ...(iocs.urls || []), ...(iocs.file_hashes || [])].length
-                        ? [...(iocs.domains || []), ...(iocs.urls || []), ...(iocs.file_hashes || [])].map((x) => `<div>${esc(x)}</div>`).join("")
-                        : `<span class="muted">None extracted</span>`}
+                    <div class="mono" style="font-size:11px;margin-top:4px;display:flex;flex-direction:column;gap:4px;">
+                      ${(iocs.domains || []).map((d) => `<div class="flex items-center justify-between gap-2"><span>${esc(d)}</span><button class="btn btn-xs btn-danger" data-quick-block-domain="${esc(d)}" title="Block domain on all connected endpoint agents">Block</button></div>`).join("")}
+                      ${(iocs.urls || []).map((u) => `<div class="flex items-center justify-between gap-2"><span style="word-break:break-all;">${esc(u)}</span><button class="btn btn-xs btn-danger" data-quick-block-domain="${esc(u)}" title="Extract &amp; block domain on all connected agents">Block</button></div>`).join("")}
+                      ${(iocs.file_hashes || []).map((h) => `<div style="word-break:break-all;">${esc(h)}</div>`).join("")}
+                      ${![...(iocs.domains || []), ...(iocs.urls || []), ...(iocs.file_hashes || [])].length ? `<span class="muted">None extracted</span>` : ""}
                     </div>
                   </div>
                 </div>
@@ -3831,7 +4099,10 @@
         const events = state.events.filter((ev) => {
           if (stFilter !== "all" && String(ev.status || "").toLowerCase() !== stFilter) return false;
           if (q) {
-            const hay = `${ev.event_id} ${ev.event_type} ${ev.action} ${ev.username} ${ev.source_ip} ${ev.process_name} ${ev.hostname} ${ev.file_name}`.toLowerCase();
+            const meta = ev.metadata || {};
+            const metaStrings = Array.isArray(meta.strings) ? meta.strings.join(" ") : "";
+            const winId = meta.windows_event_id != null ? `${meta.windows_event_id} #${meta.windows_event_id}` : "";
+            const hay = `${ev.event_id} ${ev.event_type} ${ev.action} ${ev.username} ${ev.source_ip} ${ev.process_name} ${ev.hostname} ${ev.file_name} ${winId} ${meta.record_number ?? ""} ${meta.source_name ?? ""} ${metaStrings}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -3840,13 +4111,24 @@
         $("eventStreamTable").innerHTML = events.length === 0
           ? `<div class="empty-state" style="padding:32px;"><strong>No events match</strong><span>Collect live Windows logs or run a simulation.</span></div>`
           : `<table class="soc-table">
-              <thead><tr><th>Timestamp</th><th>Event ID</th><th>Type</th><th>Action</th><th>Status</th><th>User</th><th>Source IP</th><th>Process</th></tr></thead>
+              <thead><tr><th>Timestamp</th><th>Event ID / WinID</th><th>Type</th><th>Action</th><th>Status</th><th>User</th><th>Source IP</th><th>Process</th></tr></thead>
               <tbody>${events.map((ev, idx) => {
                 const st = String(ev.status || "").toLowerCase();
+                const meta = ev.metadata || {};
+                const winId = meta.windows_event_id != null ? String(meta.windows_event_id) : "";
+                const evIdText = String(ev.event_id || "—");
+                const parts = evIdText.split(":");
+                const channel = parts.length === 3 && ["Application", "System", "Security", "Sysmon"].includes(parts[1]) ? parts[1] : "";
                 return `<tr class="clickable" data-ev-idx="${idx}">
                   <td class="mono muted" style="font-size:10.5px;white-space:nowrap;">${fmtTime(ev.timestamp)}</td>
-                  <td class="mono truncate" style="font-size:10.5px;max-width:110px;" title="${esc(ev.event_id)}">${esc(String(ev.event_id || "—").slice(0, 12))}</td>
-                  <td><span class="badge">${esc(ev.event_type || "—")}</span></td>
+                  <td class="mono" style="font-size:10.5px;max-width:210px;white-space:nowrap;" title="${esc(evIdText)}">
+                    ${winId ? `<span class="badge info" style="margin-right:4px;">#${esc(winId)}</span>` : ""}
+                    <span class="truncate" style="display:inline-block;max-width:${winId ? "145px" : "200px"};vertical-align:middle;">${esc(evIdText)}</span>
+                  </td>
+                  <td style="white-space:nowrap;">
+                    <span class="badge">${esc(ev.event_type || "—")}</span>
+                    ${channel && channel !== ev.event_type ? `<span class="badge low" style="margin-left:3px;">${esc(channel)}</span>` : ""}
+                  </td>
                   <td class="mono" style="color:var(--text-primary);font-weight:500;">${esc(ev.action || "—")}</td>
                   <td><span class="badge ${st === "failed" ? "critical" : st === "success" ? "healthy" : "low"}">${esc(ev.status || "info")}</span></td>
                   <td class="mono">${esc(ev.username || "—")}</td>
@@ -4354,11 +4636,19 @@
         openModal("baselineModal");
       }
 
-      function renderCollectorModal() {
+      function renderCollectorModal(syncCheckboxes = false) {
         const col = state.collector || {};
+        const chans = Array.isArray(col.channels) && col.channels.length ? col.channels : [];
+        const lastRun = col.last_run_at ? fmtTime(col.last_run_at) : "never";
+        if (syncCheckboxes && chans.length) {
+          document.querySelectorAll('input[name="colChan"]').forEach((cb) => {
+            cb.checked = chans.includes(cb.value);
+          });
+        }
         $("collectorModalStatus").innerHTML = `
           <div class="callout ${col.running ? "healthy" : "info"}">
             <span>Status: <strong>${col.running ? "Polling Live" : "Stopped"}</strong> · Cycles: <span class="mono">${col.cycles || 0}</span> · Last batch: <span class="mono">${col.last_events_count || 0}</span> events
+            <div style="margin-top:4px;font-size:11px;opacity:.9;">Channels: <span class="mono">${esc(chans.join(", ") || "System, Application")}</span> · Last run: <span class="mono">${esc(lastRun)}</span></div>
             ${col.admin_warning ? `<div style="margin-top:4px;color:var(--sev-medium);">${esc(col.admin_warning)}</div>` : ""}
             ${col.last_error && col.last_error !== col.admin_warning ? `<div style="margin-top:4px;color:var(--sev-critical);">${esc(col.last_error)}</div>` : ""}</span>
           </div>`;
@@ -4429,12 +4719,13 @@
         // Keyboard shortcuts
         document.addEventListener("keydown", (e) => {
           if (e.key === "Escape") {
+            if (state.auth.auth_enabled && !state.auth.authenticated) return;
             closeAllOverlays();
             return;
           }
           const tag = (e.target.tagName || "").toLowerCase();
           if (["input", "textarea", "select"].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
-          const map = { "1": "overview", "2": "incidents", "3": "soar", "4": "threatintel", "5": "events", "6": "nids" };
+          const map = { "1": "overview", "2": "incidents", "3": "soar", "4": "threatintel", "5": "events", "6": "nids", "7": "agents" };
           if (map[e.key]) switchView(map[e.key]);
         });
 
@@ -4445,10 +4736,11 @@
         });
         $("topbarSimBtn").addEventListener("click", () => { renderScenarioCards(); openModal("simulatorModal"); });
         $("railOpenSimBtn").addEventListener("click", () => { renderScenarioCards(); openModal("simulatorModal"); });
-        $("pillCollector").addEventListener("click", () => { renderCollectorModal(); openModal("collectorModal"); });
-        $("railOpenCollectorBtn").addEventListener("click", () => { renderCollectorModal(); openModal("collectorModal"); });
+        $("pillCollector").addEventListener("click", () => { renderCollectorModal(true); openModal("collectorModal"); });
+        $("railOpenCollectorBtn").addEventListener("click", () => { renderCollectorModal(true); openModal("collectorModal"); });
         $("pillML").addEventListener("click", () => switchView("events", "ml"));
         $("pillNids").addEventListener("click", () => switchView("nids"));
+        $("pillAgents").addEventListener("click", () => switchView("agents"));
 
         // NIDS controls
         document.querySelectorAll("#view-nids [data-nids-tab]").forEach((b) => {
@@ -4558,20 +4850,35 @@
           }
         });
 
-        // Auth Login
+        // Auth Mode Toggle (Sign Up <-> Sign In)
+        $("authModeToggleBtn").addEventListener("click", () => {
+          setAuthMode(authMode === "signup" ? "login" : "signup");
+        });
+
+        // Auth Sign Up / Sign In
         $("authLoginForm").addEventListener("submit", async (e) => {
           e.preventDefault();
           $("authErrorMsg").style.display = "none";
+          const isSignup = authMode === "signup";
+          const username = $("authUserInput").value.trim();
+          const password = $("authPassInput").value;
+          const confirm_password = $("authConfirmInput").value;
+          if (isSignup && password !== confirm_password) {
+            $("authErrorMsg").textContent = "Passwords do not match";
+            $("authErrorMsg").style.display = "block";
+            return;
+          }
           $("authSubmitBtn").disabled = true;
           try {
-            const res = await apiFetch("/api/auth/login", {
-              method: "POST",
-              body: { username: $("authUserInput").value.trim(), password: $("authPassInput").value },
-            });
-            state.auth = { ...state.auth, authenticated: true, username: res.username };
+            const url = isSignup ? "/api/auth/signup" : "/api/auth/login";
+            const body = isSignup ? { username, password, confirm_password } : { username, password };
+            const res = await apiFetch(url, { method: "POST", body });
+            state.auth = { ...state.auth, authenticated: true, username: res.username, has_users: true, needs_signup: false };
+            $("authPassInput").value = "";
+            $("authConfirmInput").value = "";
             updateAuthUI();
             closeModal("authModal");
-            toast("Signed in", `Welcome back, ${res.username}`, "success");
+            toast(isSignup ? "Account created" : "Signed in", `Welcome, ${res.username}`, "success");
             await Promise.all([loadAllData(), loadSimIps()]);
           } catch (err) {
             $("authErrorMsg").textContent = err.message;
@@ -4653,6 +4960,7 @@
             renderCollectorModal();
             renderTopBar();
             toast("Live Collector started", `Polling ${chans.join(", ")} every ${interval}s`, "success");
+            setTimeout(() => loadAllData(true), 1500);
           } catch (err) {
             toast("Failed to start collector", err.message, "error");
           }
@@ -4669,8 +4977,12 @@
         });
         const collectOneShot = async () => {
           try {
-            const res = await apiFetch("/api/events/collect?channels=System&channels=Application", { method: "POST" });
-            toast("Batch collection finished", `Collected ${res.collected || 0} live Windows event(s)`, "success");
+            const checked = [...document.querySelectorAll('input[name="colChan"]:checked')].map((c) => c.value);
+            const chans = checked.length ? checked : (state.collector?.channels?.length ? state.collector.channels : ["System", "Application"]);
+            const qs = new URLSearchParams();
+            chans.forEach((ch) => qs.append("channels", ch));
+            const res = await apiFetch(`/api/events/collect?${qs.toString()}`, { method: "POST" });
+            toast("Batch collection finished", `Collected ${res.collected || 0} live Windows event(s) from ${chans.join(", ")}`, "success");
             await loadAllData(true);
           } catch (err) {
             toast("Collection failed", err.message, "error");
@@ -4838,8 +5150,438 @@
         });
       }
 
+
+      /* =====================================================================
+         16. ENDPOINT AGENTS & MALICIOUS FILE QUARANTINE VIEW
+      ===================================================================== */
+      function agentStatusBadge(status) {
+        const s = String(status || "OFFLINE").toUpperCase();
+        if (s === "ONLINE") return `<span class="badge healthy">● ONLINE</span>`;
+        if (s === "DEGRADED") return `<span class="badge medium">● DEGRADED</span>`;
+        return `<span class="badge critical">● OFFLINE</span>`;
+      }
+
+      function quarantineActionBadge(item) {
+        const st = String(item.status || "").toLowerCase();
+        const label = esc(item.action_taken || st || "Logged");
+        if (st === "quarantined") return `<span class="badge high">${label}</span>`;
+        if (st === "deleted" || st === "purged") return `<span class="badge critical">${label}</span>`;
+        if (st === "pending_approval") return `<span class="badge medium">${label}</span>`;
+        if (st === "restored" || st === "dismissed") return `<span class="badge healthy">${label}</span>`;
+        return `<span class="badge">${label}</span>`;
+      }
+
+      function formatUptime(secs) {
+        const s = Math.max(0, Math.floor(Number(secs || 0)));
+        if (s < 60) return `${s}s`;
+        if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+        return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+      }
+
+      function renderAgentsView() {
+        const sum = state.agentsSummary || {};
+        const agents = Array.isArray(sum.agents) ? sum.agents : [];
+        $("agtKpiOnline").textContent = sum.online_agents ?? 0;
+        $("agtKpiTotal").textContent = `${sum.total_agents ?? 0} registered`;
+        $("agtKpiOffline").textContent = (sum.degraded_agents ?? 0) + (sum.offline_agents ?? 0);
+        $("agtKpiDegraded").textContent = `${sum.degraded_agents ?? 0} degraded`;
+        $("agtKpiQuarantined").textContent = sum.quarantined_count ?? 0;
+        $("agtKpiRemoved").textContent = sum.removed_count ?? 0;
+        $("agtKpiPending").textContent = sum.pending_approval_count ?? 0;
+        $("agentsCountBadge").textContent = `${agents.length} Host${agents.length === 1 ? "" : "s"}`;
+
+        if (agents.length === 0) {
+          $("agentsTableWrap").innerHTML = `<div class="empty-state" style="padding:28px;">No endpoint agents registered yet. Start one with <span class="mono">python -m agent --server http://127.0.0.1:8000</span></div>`;
+        } else {
+          $("agentsTableWrap").innerHTML = `
+            <table class="soc-table">
+              <thead><tr><th>Status</th><th>Host / Agent ID</th><th>OS &amp; IP</th><th>Telemetry</th><th>Watched Dirs</th><th>Last Heartbeat</th><th>Policy</th><th>Actions</th></tr></thead>
+              <tbody>${agents.map((a) => {
+                const dirs = Array.isArray(a.watched_dirs) ? a.watched_dirs : [];
+                const mode = a.auto_mode || "auto_quarantine";
+                return `<tr>
+                  <td>${agentStatusBadge(a.status)}</td>
+                  <td><div style="font-weight:600;color:var(--text-primary);">${esc(a.hostname)}</div><div class="mono muted" style="font-size:11px;">${esc(a.agent_id)} · v${esc(a.agent_version || "1.0.0")}</div></td>
+                  <td><div style="font-size:12px;">${esc(a.os_version || "—")}</div><div class="mono muted" style="font-size:11px;">${esc(a.ip_address || "—")}</div></td>
+                  <td style="min-width:130px;"><div class="mono" style="font-size:11px;">CPU ${Number(a.cpu_percent || 0).toFixed(0)}% · MEM ${Number(a.memory_percent || 0).toFixed(0)}%</div><div class="muted" style="font-size:10.5px;">Up ${formatUptime(a.uptime_seconds)} · Q:${a.queue_backlog || 0}</div></td>
+                  <td style="max-width:220px;">${dirs.length ? dirs.slice(0, 3).map((d) => `<div class="mono muted" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(d)}">${esc(d)}</div>`).join("") : `<span class="muted">—</span>`}</td>
+                  <td><div style="font-size:11.5px;">${fmtShortTime(a.last_heartbeat_at)}</div><div class="muted" style="font-size:10.5px;">${relTime(a.last_heartbeat_at)}</div></td>
+                  <td><select class="select agt-mode-select" data-agent-id="${esc(a.agent_id)}" style="width:142px;font-size:11px;">
+                    <option value="auto_quarantine" ${mode === "auto_quarantine" ? "selected" : ""}>Auto-Quarantine</option>
+                    <option value="auto_delete" ${mode === "auto_delete" ? "selected" : ""}>Auto-Remove</option>
+                    <option value="ask_approval" ${mode === "ask_approval" ? "selected" : ""}>Ask Approval</option>
+                  </select></td>
+                  <td><div class="flex gap-1 wrap">
+                    <button class="btn btn-xs btn-primary agt-scan-btn" data-agent-id="${esc(a.agent_id)}">Scan</button>
+                    <button class="btn btn-xs ${a.watcher_paused ? "btn-success" : ""} agt-toggle-watch-btn" data-agent-id="${esc(a.agent_id)}" data-paused="${a.watcher_paused ? "1" : "0"}">${a.watcher_paused ? "Resume" : "Pause"}</button>
+                    <button class="btn btn-xs btn-danger agt-remove-btn" data-agent-id="${esc(a.agent_id)}" data-hostname="${esc(a.hostname || a.agent_id)}">Remove</button>
+                  </div></td>
+                </tr>`;
+              }).join("")}</tbody>
+            </table>`;
+        }
+
+        const filterVal = $("agtQuarantineFilter")?.value || "all";
+        const qList = (state.quarantineItems || []).filter((q) => filterVal === "all" || q.status === filterVal);
+        $("agtDetectionsBadge").textContent = `${qList.length} Item${qList.length === 1 ? "" : "s"}`;
+        if (qList.length === 0) {
+          $("agtQuarantineTableWrap").innerHTML = `<div class="empty-state" style="padding:28px;">No malicious downloads detected matching the current filter.</div>`;
+        } else {
+          $("agtQuarantineTableWrap").innerHTML = `
+            <table class="soc-table">
+              <thead><tr><th>Time</th><th>File &amp; Original Path</th><th>SHA-256</th><th>Verdict / Severity</th><th>Action Taken</th><th>Controls</th></tr></thead>
+              <tbody>${qList.map((q) => `<tr>
+                <td class="mono" style="font-size:11px;white-space:nowrap;">${fmtShortTime(q.detected_at)}<div class="muted">${relTime(q.detected_at)}</div></td>
+                <td style="max-width:260px;"><div style="font-weight:600;color:var(--text-primary);">${esc(q.file_name)}</div><div class="mono muted" style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(q.original_path)}">${esc(q.original_path)}</div></td>
+                <td><button class="btn btn-ghost btn-xs mono agt-copy-hash-btn" data-hash="${esc(q.sha256 || "")}" title="Copy full SHA-256">${esc((q.sha256 || "—").slice(0, 14))}…</button></td>
+                <td><span class="badge ${esc((q.severity || "high").toLowerCase())}">${esc((q.threat_verdict || "malicious").toUpperCase())} · ${esc((q.severity || "high").toUpperCase())}</span><div class="muted" style="font-size:10.5px;margin-top:2px;">Score ${Math.round(q.score || 0)}${q.risk_score != null ? ` · Risk ${Math.round(q.risk_score)}` : ""}</div></td>
+                <td>${quarantineActionBadge(q)}</td>
+                <td><div class="flex gap-1 wrap">
+                  <button class="btn btn-xs agt-inspect-btn" data-qid="${q.id}">Inspect</button>
+                  ${q.status === "pending_approval" ? `<button class="btn btn-xs btn-primary agt-approve-btn" data-qid="${q.id}" data-action="quarantine">Quarantine</button><button class="btn btn-xs btn-danger agt-approve-btn" data-qid="${q.id}" data-action="delete">Delete</button>` : ""}
+                  ${q.status === "quarantined" ? `<button class="btn btn-xs btn-success agt-restore-btn" data-qid="${q.id}">Restore</button><button class="btn btn-xs btn-danger agt-purge-btn" data-qid="${q.id}">Purge</button>` : ""}
+                </div></td>
+              </tr>`).join("")}</tbody>
+            </table>`;
+        }
+
+        const acts = state.agentActivity || [];
+        $("agtActivityBadge").textContent = `${acts.length} Events`;
+        $("agtActivityTableWrap").innerHTML = acts.length
+          ? `<table class="soc-table"><thead><tr><th>Time</th><th>Agent</th><th>Action</th><th>Target</th><th>Status</th><th>Details</th></tr></thead><tbody>
+              ${acts.slice(0, 60).map((ev) => `<tr>
+                <td class="mono" style="font-size:11px;white-space:nowrap;">${fmtShortTime(ev.created_at)}</td>
+                <td class="mono" style="font-size:11px;">${esc(ev.agent_id || "—")}</td>
+                <td class="mono" style="font-size:11px;">${esc(ev.action)}</td>
+                <td class="mono muted" style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ev.target || "—")}</td>
+                <td><span class="badge ${ev.status === "ok" || ev.status === "executed" ? "healthy" : (ev.status === "critical" || ev.status === "failed" ? "critical" : "medium")}">${esc(ev.status)}</span></td>
+                <td style="font-size:11.5px;">${esc(ev.details || "")}</td>
+              </tr>`).join("")}
+            </tbody></table>`
+          : `<div class="empty-state" style="padding:20px;">No agent activity recorded yet.</div>`;
+        renderWebFilterSection();
+      }
+
+      function wfStatusBadge(rule) {
+        const st = String(rule.status || "PENDING").toUpperCase();
+        const err = rule.error_message ? ` title="${esc(rule.error_message)}"` : "";
+        if (st === "APPLIED") return `<span class="badge critical"${err}>● APPLIED</span>`;
+        if (st === "UNBLOCKED") return `<span class="badge healthy"${err}>UNBLOCKED</span>`;
+        if (st === "FAILED") return `<span class="badge high"${err}>● FAILED</span>`;
+        return `<span class="badge medium"${err}>● PENDING</span>`;
+      }
+
+      function renderWebFilterSection() {
+        const agents = Array.isArray(state.agentsSummary?.agents) ? state.agentsSummary.agents : [];
+        const sel = $("wfTargetSelect");
+        if (sel) {
+          const prev = sel.value || "ALL_AGENTS";
+          sel.innerHTML = `<option value="ALL_AGENTS">All Connected Systems (${agents.length})</option>` +
+            agents.map((a) => `<option value="${esc(a.agent_id)}">${esc(a.hostname)} · ${esc(a.ip_address || "—")} · ${esc(a.status)}</option>`).join("");
+          if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+        }
+        const rules = Array.isArray(state.webFilterRules) ? state.webFilterRules : [];
+        const activeCount = rules.filter((r) => r.status === "APPLIED" || r.status === "PENDING").length;
+        if ($("wfActiveBadge")) $("wfActiveBadge").textContent = `${activeCount} Active`;
+        const wrap = $("wfRulesTableWrap");
+        if (!wrap) return;
+        if (!rules.length) {
+          wrap.innerHTML = `<div class="empty-state" style="padding:20px;">No website block rules yet. Enter a domain above to block it on connected endpoints.</div>`;
+          return;
+        }
+        wrap.innerHTML = `<table class="soc-table">
+          <thead><tr><th>Domain</th><th>Target System</th><th>Reason</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>
+          <tbody>${rules.map((r) => `<tr>
+            <td><span class="mono" style="font-weight:600;color:var(--text-primary);">${esc(r.domain)}</span>${r.include_subdomains ? `<div class="muted" style="font-size:10px;">+ www.${esc(r.domain)}</div>` : ""}</td>
+            <td><div style="font-weight:500;">${esc(r.target_hostname || r.target_agent_id)}</div><div class="mono muted" style="font-size:10.5px;">${esc(r.target_ip || r.target_agent_id)}</div></td>
+            <td style="font-size:11.5px;">${esc(r.reason || "—")}</td>
+            <td>${wfStatusBadge(r)}${r.error_message ? `<div class="muted" style="font-size:10px;color:#F97316;max-width:220px;" title="${esc(r.error_message)}">${esc(r.error_message)}</div>` : ""}</td>
+            <td class="mono muted" style="font-size:11px;white-space:nowrap;">${fmtShortTime(r.updated_at || r.created_at)}</td>
+            <td><div class="flex gap-1 wrap">
+              ${r.status !== "UNBLOCKED" ? `<button class="btn btn-xs btn-success wf-unblock-btn" data-rule-id="${r.id}">Unblock</button>` : `<button class="btn btn-xs btn-primary wf-reblock-btn" data-domain="${esc(r.domain)}" data-target="${esc(r.target_agent_id)}">Re-block</button>`}
+              <button class="btn btn-xs btn-danger wf-delete-btn" data-rule-id="${r.id}" data-domain="${esc(r.domain)}">Delete</button>
+            </div></td>
+          </tr>`).join("")}</tbody>
+        </table>`;
+      }
+
+      function openQuarantineInspectModal(qid) {
+        const item = (state.quarantineItems || []).find((x) => x.id === Number(qid));
+        if (!item) return;
+        const rules = Array.isArray(item.matched_rules) ? item.matched_rules : [];
+        const pids = Array.isArray(item.killed_pids) ? item.killed_pids : [];
+        const ti = Array.isArray(item.ti_summary) ? item.ti_summary : [];
+        $("agentInspectBody").innerHTML = `
+          <div class="grid-2" style="gap:10px;margin-bottom:12px;">
+            <div><div class="field-label">File Name</div><div style="font-weight:600;">${esc(item.file_name)}</div></div>
+            <div><div class="field-label">Action / Status</div><div>${quarantineActionBadge(item)}</div></div>
+            <div><div class="field-label">Original Path</div><div class="mono" style="font-size:11px;word-break:break-all;">${esc(item.original_path)}</div></div>
+            <div><div class="field-label">Quarantine Vault Path</div><div class="mono" style="font-size:11px;word-break:break-all;">${esc(item.quarantine_path || "N/A")}</div></div>
+            <div><div class="field-label">SHA-256</div><div class="mono" style="font-size:11px;word-break:break-all;">${esc(item.sha256 || "—")}</div></div>
+            <div><div class="field-label">MD5</div><div class="mono" style="font-size:11px;word-break:break-all;">${esc(item.md5 || "—")}</div></div>
+            <div><div class="field-label">Size / Entropy</div><div class="mono" style="font-size:11.5px;">${item.file_size || 0} bytes · ${Number(item.entropy || 0).toFixed(3)} bits/byte</div></div>
+            <div><div class="field-label">Local / Risk / ML</div><div class="mono" style="font-size:11.5px;">${Math.round(item.score || 0)} / ${item.risk_score != null ? Math.round(item.risk_score) : "—"} / ${item.ml_anomaly_score != null ? Math.round(item.ml_anomaly_score) : "—"}</div></div>
+            <div><div class="field-label">Detection Source</div><div class="mono" style="font-size:11.5px;">${esc(item.detection_source || "—")}</div></div>
+            <div><div class="field-label">Terminated PIDs</div><div class="mono" style="font-size:11.5px;">${pids.length ? esc(pids.join(", ")) : "None active"}</div></div>
+          </div>
+          <div class="field" style="margin-bottom:10px;"><div class="field-label">Matched Rules &amp; Signatures</div><div class="flex gap-1 wrap">${rules.length ? rules.map((r) => `<span class="badge high">${esc(r)}</span>`).join("") : `<span class="muted">None</span>`}</div></div>
+          <div class="field" style="margin-bottom:10px;"><div class="field-label">Threat Intelligence Enrichment</div><div class="muted mono" style="font-size:11px;">${ti.length ? ti.map((p) => `${esc(p.provider)}: ${esc(p.status)}${p.malicious ? " (MALICIOUS)" : ""}`).join(" · ") : "Local rules only / TI offline"}</div></div>
+          <div class="field" id="agtInspectAiBox" style="border-top:1px solid var(--border-subtle);padding-top:10px;">
+            <div class="flex items-center justify-between gap-2">
+              <div class="field-label" style="margin:0;">AI Copilot &amp; RandomForest File ML</div>
+              <button class="btn btn-xs btn-success" id="agtRunFileAiBtn" data-qid="${item.id}">Analyze with AI / ML</button>
+            </div>
+            <div id="agtInspectAiOut" class="muted" style="font-size:11.5px;margin-top:6px;">Click Analyze to run RandomForest File ML scoring and get an AI explanation.</div>
+          </div>`;
+        const foot = item.incident_id
+          ? `<button class="btn btn-primary" id="agtOpenIncidentBtn" data-inc="${item.incident_id}">Open Incident #${item.incident_id}</button><button class="btn btn-ghost" data-close-modal="agentInspectModal">Close</button>`
+          : `<button class="btn btn-ghost" data-close-modal="agentInspectModal">Close</button>`;
+        $("agentInspectFoot").innerHTML = foot;
+        const openBtn = $("agtOpenIncidentBtn");
+        if (openBtn) openBtn.addEventListener("click", () => { closeModal("agentInspectModal"); state.selectedIncidentId = Number(openBtn.dataset.inc); switchView("incidents"); });
+        openModal("agentInspectModal");
+        const aiBtn = $("agtRunFileAiBtn");
+        if (aiBtn) {
+          aiBtn.addEventListener("click", async () => {
+            aiBtn.disabled = true;
+            $("agtInspectAiOut").innerHTML = `<span class="muted">Running File ML &amp; AI analysis…</span>`;
+            try {
+              const res = await apiFetch(`/api/agents/quarantine/${aiBtn.dataset.qid}/ai-analyze`, { method: "POST" });
+              const ml = res.file_ml || {};
+              const ex = res.ai_explanation || {};
+              $("agtInspectAiOut").innerHTML = `
+                <div class="flex items-center gap-2 wrap" style="margin-bottom:6px;">
+                  <span class="badge ${esc((ml.severity || "low").toLowerCase())}">ML: ${Math.round(ml.ml_score || 0)}/100 · ${esc(ml.verdict || "—")}</span>
+                  <span class="badge accent">${esc(ex.source || "AI")}</span>
+                </div>
+                <div style="color:var(--text-primary);margin-bottom:4px;">${esc(ex.summary || "")}</div>
+                <div class="muted" style="font-size:11px;"><strong>Recommended:</strong> ${esc(ex.recommended_action || "")}</div>`;
+            } catch (err) {
+              $("agtInspectAiOut").innerHTML = `<span style="color:#F43F5E;">${esc(err.message)}</span>`;
+            } finally { aiBtn.disabled = false; }
+          });
+        }
+      }
+
+      async function loadAndRenderBlocklist() {
+        const agents = Array.isArray(state.agentsSummary?.agents) ? state.agentsSummary.agents : [];
+        const sel = $("agtHashTargetSelect");
+        if (sel) {
+          const prev = sel.value || "ALL_AGENTS";
+          sel.innerHTML = `<option value="ALL_AGENTS">All Connected Systems (${agents.length})</option>` +
+            agents.map((a) => `<option value="${esc(a.agent_id)}">${esc(a.hostname)} · ${esc(a.ip_address || "—")} · ${esc(a.status)}</option>`).join("");
+          if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+        }
+        try { state.agentBlocklist = await apiFetch("/api/agents/blocklist"); } catch { state.agentBlocklist = []; }
+        const rows = state.agentBlocklist || [];
+        $("agtBlocklistTableWrap").innerHTML = rows.length
+          ? `<table class="soc-table"><thead><tr><th>SHA-256</th><th>Label</th><th>Target System</th><th>Severity</th><th>Source</th><th></th></tr></thead><tbody>${rows.map((h) => `<tr><td class="mono" style="font-size:10.5px;">${esc(h.sha256.slice(0, 18))}…</td><td>${esc(h.label)}</td><td><span class="badge ${h.target_agent_id === "ALL_AGENTS" ? "accent" : "medium"}">${esc(h.target_label || (h.target_agent_id === "ALL_AGENTS" ? "All Systems" : h.target_agent_id))}</span></td><td><span class="badge ${esc(h.severity)}">${esc(h.severity)}</span></td><td class="mono muted" style="font-size:11px;">${esc(h.source)}</td><td><button class="btn btn-xs btn-danger agt-del-hash-btn" data-hash="${esc(h.sha256)}" data-target="${esc(h.target_agent_id || "")}">Remove</button></td></tr>`).join("")}</tbody></table>`
+          : `<div class="empty-state" style="padding:16px;">Blocklist is empty.</div>`;
+      }
+
+      function bindAgentEvents() {
+        const switchAgentTab = (tabName) => {
+          state.agentTab = tabName;
+          document.querySelectorAll("#view-agents [data-agent-tab]").forEach((b) => {
+            b.classList.toggle("active", b.dataset.agentTab === tabName);
+          });
+          document.querySelectorAll("#view-agents .agent-tab-panel").forEach((p) => {
+            p.style.display = p.id === `agent-panel-${tabName}` ? "flex" : "none";
+          });
+        };
+        document.querySelectorAll("#view-agents [data-agent-tab]").forEach((b) => {
+          b.addEventListener("click", () => switchAgentTab(b.dataset.agentTab));
+        });
+        $("agentsRefreshBtn").addEventListener("click", () => loadAllData());
+        $("closeAiPostureBtn").addEventListener("click", () => { $("agentsAiPostureCard").style.display = "none"; });
+        $("agentsMlRetrainBtn").addEventListener("click", async () => {
+          try {
+            const res = await apiFetch("/api/agents/ml/retrain", { method: "POST" });
+            toast("File ML retrained", `${res.training_samples} samples (${res.feedback_samples} feedback)`, "success");
+          } catch (err) { toast("ML retrain failed", err.message, "error"); }
+        });
+        $("agentsAiPostureBtn").addEventListener("click", async () => {
+          const card = $("agentsAiPostureCard");
+          const body = $("agentsAiPostureBody");
+          card.style.display = "block";
+          body.innerHTML = `<div class="muted">Generating AI posture briefing…</div>`;
+          try {
+            const res = await apiFetch("/api/agents/ai-posture", { method: "POST" });
+            $("agentsAiPostureMeta").textContent = `${res.source || "AI"} · ${res.headline || "Posture Briefing"}`;
+            body.innerHTML = `
+              <div style="color:var(--text-primary);margin-bottom:8px;">${esc(res.summary || "")}</div>
+              <ul style="margin:0;padding-left:18px;font-size:11.5px;color:var(--text-secondary);">
+                ${(res.priorities || []).map((p) => `<li>${esc(p)}</li>`).join("")}
+              </ul>`;
+          } catch (err) { body.innerHTML = `<span style="color:#F43F5E;">${esc(err.message)}</span>`; }
+        });
+        $("wfAiAnalyzeBtn").addEventListener("click", async () => {
+          const raw = $("wfDomainInput").value.trim();
+          const box = $("wfAiAnalyzeBox");
+          if (!raw) { toast("Enter a domain", "Type a URL or domain to analyze with AI/ML", "warning"); return; }
+          box.style.display = "block";
+          box.innerHTML = `<div class="callout info"><span>Analyzing ${esc(raw)} for DGA, typosquatting, and phishing indicators…</span></div>`;
+          try {
+            const res = await apiFetch("/api/web-filter/analyze", { method: "POST", body: { domain: raw } });
+            const ex = res.ai_explanation || {};
+            const cls = res.severity === "critical" || res.severity === "high" ? "critical" : (res.severity === "medium" ? "medium" : "healthy");
+            box.innerHTML = `
+              <div class="callout ${cls}" style="flex-direction:column;align-items:flex-start;gap:6px;">
+                <div class="flex items-center gap-2 wrap">
+                  <span class="badge ${cls}">Risk ${Math.round(res.risk_score || 0)}/100 · ${esc(res.verdict || "")}</span>
+                  <span class="badge accent">${esc(ex.source || "AI")}</span>
+                  <span class="mono muted" style="font-size:11px;">${esc(res.recommended_action || "")}</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-primary);">${esc(ex.summary || "")}</div>
+              </div>`;
+          } catch (err) {
+            box.innerHTML = `<div class="callout critical"><span>${esc(err.message)}</span></div>`;
+          }
+        });
+        $("wfBlockForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const domain = $("wfDomainInput").value.trim();
+          const target = $("wfTargetSelect").value || "ALL_AGENTS";
+          const reason = $("wfReasonInput").value.trim() || "Manual admin block";
+          const incSub = Boolean($("wfSubdomainsInput").checked);
+          try {
+            const res = await apiFetch("/api/web-filter/block", {
+              method: "POST",
+              body: { domain, target_agent_id: target, reason, include_subdomains: incSub },
+            });
+            $("wfDomainInput").value = "";
+            $("wfReasonInput").value = "";
+            toast("Website block queued", `Blocking ${res.domain} on ${target === "ALL_AGENTS" ? "all agents" : target}`, "success");
+            await loadAllData(true);
+          } catch (err) { toast("Block failed", err.message, "error"); }
+        });
+        $("agtQuarantineFilter").addEventListener("change", renderAgentsView);
+        $("agentsOpenBlocklistBtn").addEventListener("click", async () => { await loadAndRenderBlocklist(); openModal("agentBlocklistModal"); });
+        $("agentScanForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const aid = state.scanTargetAgentId;
+          if (!aid) return;
+          const targetPath = $("agentScanTargetInput").value.trim();
+          try {
+            await apiFetch(`/api/agents/${encodeURIComponent(aid)}/commands`, { method: "POST", body: { command_type: "SCAN_PATH", payload: targetPath ? { path: targetPath } : {} } });
+            closeModal("agentScanModal");
+            toast("Scan queued", `SCAN_PATH dispatched to ${aid}`, "success");
+            await loadAllData(true);
+          } catch (err) { toast("Scan command failed", err.message, "error"); }
+        });
+        $("agentAddHashForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          try {
+            await apiFetch("/api/agents/blocklist", { method: "POST", body: { sha256: $("agtHashInput").value.trim(), label: $("agtHashLabelInput").value.trim(), severity: $("agtHashSevInput").value, target_agent_id: $("agtHashTargetSelect").value || "ALL_AGENTS" } });
+            $("agtHashInput").value = ""; $("agtHashLabelInput").value = "";
+            toast("Hash blocked", "Added to malicious hash blocklist", "success");
+            await loadAndRenderBlocklist();
+          } catch (err) { toast("Block hash failed", err.message, "error"); }
+        });
+        document.addEventListener("change", async (e) => {
+          const sel = e.target.closest(".agt-mode-select");
+          if (!sel) return;
+          try {
+            await apiFetch(`/api/agents/${encodeURIComponent(sel.dataset.agentId)}/mode`, { method: "POST", body: { mode: sel.value } });
+            toast("Policy updated", `${sel.dataset.agentId} set to ${sel.value}`, "success");
+            await loadAllData(true);
+          } catch (err) { toast("Policy update failed", err.message, "error"); }
+        });
+        document.addEventListener("click", async (e) => {
+          const scanBtn = e.target.closest(".agt-scan-btn");
+          if (scanBtn) { state.scanTargetAgentId = scanBtn.dataset.agentId; $("agentScanTargetInput").value = ""; openModal("agentScanModal"); return; }
+          const watchBtn = e.target.closest(".agt-toggle-watch-btn");
+          if (watchBtn) {
+            const cmd = watchBtn.dataset.paused === "1" ? "RESUME_WATCHER" : "PAUSE_WATCHER";
+            try { await apiFetch(`/api/agents/${encodeURIComponent(watchBtn.dataset.agentId)}/commands`, { method: "POST", body: { command_type: cmd, payload: {} } }); toast("Command queued", `${cmd} sent`, "success"); await loadAllData(true); } catch (err) { toast("Command failed", err.message, "error"); }
+            return;
+          }
+          const copyBtn = e.target.closest(".agt-copy-hash-btn");
+          if (copyBtn && copyBtn.dataset.hash) { copyText(copyBtn.dataset.hash, "SHA-256 copied"); return; }
+          const inspBtn = e.target.closest(".agt-inspect-btn");
+          if (inspBtn) { openQuarantineInspectModal(inspBtn.dataset.qid); return; }
+          const approveBtn = e.target.closest(".agt-approve-btn");
+          if (approveBtn) {
+            try { await apiFetch(`/api/agents/quarantine/${approveBtn.dataset.qid}/approve`, { method: "POST", body: { action: approveBtn.dataset.action } }); toast("Action queued", `Approved ${approveBtn.dataset.action}`, "success"); await loadAllData(true); } catch (err) { toast("Approve failed", err.message, "error"); }
+            return;
+          }
+          const restoreBtn = e.target.closest(".agt-restore-btn");
+          if (restoreBtn) {
+            try { await apiFetch(`/api/agents/quarantine/${restoreBtn.dataset.qid}/restore`, { method: "POST" }); toast("Restore queued", "RESTORE_FILE sent", "success"); await loadAllData(true); } catch (err) { toast("Restore failed", err.message, "error"); }
+            return;
+          }
+          const purgeBtn = e.target.closest(".agt-purge-btn");
+          if (purgeBtn) {
+            confirmDialog("Purge Quarantined File", "Permanently delete this quarantined artifact from the encrypted vault?", async () => {
+              try { await apiFetch(`/api/agents/quarantine/${purgeBtn.dataset.qid}/purge`, { method: "POST" }); toast("Purge queued", "PURGE_FILE sent", "success"); await loadAllData(true); } catch (err) { toast("Purge failed", err.message, "error"); }
+            });
+            return;
+          }
+          const wfDel = e.target.closest(".wf-delete-btn");
+          if (wfDel) {
+            const rid = Number(wfDel.dataset.ruleId);
+            const dom = wfDel.dataset.domain || `rule #${rid}`;
+            confirmDialog("Delete Web Filter Rule", `Permanently delete rule for "${dom}"? If active, an UNBLOCK_WEBSITE command will also be sent to the endpoint.`, async () => {
+              try {
+                await apiFetch(`/api/web-filter/rules/${rid}`, { method: "DELETE" });
+                toast("Rule deleted", dom, "info");
+                await loadAllData(true);
+              } catch (err) { toast("Delete failed", err.message, "error"); }
+            });
+            return;
+          }
+          const wfUnblk = e.target.closest(".wf-unblock-btn");
+          if (wfUnblk) {
+            try {
+              await apiFetch("/api/web-filter/unblock", { method: "POST", body: { rule_id: Number(wfUnblk.dataset.ruleId) } });
+              toast("Unblock queued", "UNBLOCK_WEBSITE sent to agent", "success");
+              await loadAllData(true);
+            } catch (err) { toast("Unblock failed", err.message, "error"); }
+            return;
+          }
+          const wfReblk = e.target.closest(".wf-reblock-btn");
+          if (wfReblk) {
+            try {
+              await apiFetch("/api/web-filter/block", { method: "POST", body: { domain: wfReblk.dataset.domain, target_agent_id: wfReblk.dataset.target, reason: "Re-blocked by analyst" } });
+              toast("Re-block queued", wfReblk.dataset.domain, "success");
+              await loadAllData(true);
+            } catch (err) { toast("Re-block failed", err.message, "error"); }
+            return;
+          }
+          const qBlk = e.target.closest("[data-quick-block-domain]");
+          if (qBlk) {
+            const dom = qBlk.dataset.quickBlockDomain;
+            try {
+              const res = await apiFetch("/api/web-filter/block", { method: "POST", body: { domain: dom, target_agent_id: "ALL_AGENTS", reason: "IOC match from Incident Workbench" } });
+              toast("Domain blocked", `Queued block for ${res.domain} on all connected agents`, "success");
+              await loadAllData(true);
+            } catch (err) { toast("Domain block failed", err.message, "error"); }
+            return;
+          }
+          const rmAg = e.target.closest(".agt-remove-btn");
+          if (rmAg) {
+            const aid = rmAg.dataset.agentId;
+            const hname = rmAg.dataset.hostname || aid;
+            confirmDialog("Remove Endpoint Agent", `Remove "${hname}" (${aid}) from the SIEM dashboard? Historical incidents and quarantine logs are preserved.`, async () => {
+              try {
+                await apiFetch(`/api/agents/${encodeURIComponent(aid)}`, { method: "DELETE" });
+                toast("Agent removed", `${hname} (${aid}) removed`, "info");
+                await loadAllData(true);
+              } catch (err) { toast("Remove failed", err.message, "error"); }
+            });
+            return;
+          }
+          const delHash = e.target.closest(".agt-del-hash-btn");
+          if (delHash) {
+            const tgt = delHash.dataset.target ? `?target_agent_id=${encodeURIComponent(delHash.dataset.target)}` : "";
+            try { await apiFetch(`/api/agents/blocklist/${encodeURIComponent(delHash.dataset.hash)}${tgt}`, { method: "DELETE" }); toast("Hash removed", "", "info"); await loadAndRenderBlocklist(); } catch (err) { toast("Delete failed", err.message, "error"); }
+          }
+        });
+      }
+
       async function init() {
         bindEvents();
+        bindAgentEvents();
         renderScenarioCards();
         await checkAuth();
         if (!state.auth.auth_enabled || state.auth.authenticated) {
@@ -4852,6 +5594,11 @@
             loadAllData(true);
           }
         }, 15000);
+        setInterval(() => {
+          if (!document.hidden && state.view === "agents" && (!state.auth.auth_enabled || state.auth.authenticated)) {
+            loadAllData(true);
+          }
+        }, 5000);
       }
 
       init();

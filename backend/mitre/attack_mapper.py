@@ -98,6 +98,12 @@ TECHNIQUES: list[dict[str, Any]] = [
         "keywords": ("sql injection", "sqli", "nids_web_attack", "web shell"),
     },
     {
+        "id": "T1204.002",
+        "name": "Malicious File Execution",
+        "tactic": "Execution",
+        "keywords": ("malicious file", "malicious_file_detected", "malicious_file_quarantined", "malicious_file_removed", "eicar", "quarantined", "double_extension"),
+    },
+    {
         "id": "T1021.002",
         "name": "SMB/Windows Admin Shares",
         "tactic": "Lateral Movement",

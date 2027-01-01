@@ -44,12 +44,14 @@ from backend.collector.windows_event_collector import CollectorConfig, WindowsEv
 from backend.detection.api import create_detection_router
 from backend.detection.rule_store import DetectionRuleStore
 from backend.nids import NIDSEngine, NetworkSensor
+from backend.agents import EndpointAgentService, create_agents_router, create_web_filter_router
 from backend.nids.api import create_nids_router
 from backend.storage.demo_rules import seed_default_rules
 from backend.storage.pipeline import PipelineOrchestrator
 from backend.correlation.models import VALID_CLASSIFICATIONS, VALID_STATUSES
 from backend.threat_intel import AVAILABLE_PROVIDERS, SuspiciousIPStore
 from backend.threat_intel.analyzer import analyze_threat_intel
+from backend.utils.auth_store import AnalystUserStore
 from backend.utils.config import apply_env
 from backend.utils.ioc_extractor import is_public_routable_ip
 
@@ -60,7 +62,12 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 
 def _load_runtime_env() -> None:
-    for candidate in (APP_DIR / ".env", PROJECT_ROOT / ".env"):
+    data_dir_env = os.environ.get("DATA_DIR", "").strip()
+    candidates = []
+    if data_dir_env:
+        candidates.append(Path(data_dir_env) / ".env")
+    candidates.extend((APP_DIR / ".env", PROJECT_ROOT / ".env"))
+    for candidate in candidates:
         if candidate.exists():
             apply_env(candidate)
             break
@@ -164,6 +171,17 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             flows, escalate_to_siem=True, source_override="live_psutil"
         )
     )
+    agent_service = EndpointAgentService(db_path=db_path, orchestrator=orchestrator)
+    user_store = AnalystUserStore(db_path=db_path)
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            from backend.agents.discovery import SIEMDiscoveryResponder
+            _http_port = int(os.environ.get("PORT", "8000") or "8000")
+            _discovery = SIEMDiscoveryResponder(http_port=_http_port)
+            _discovery.start()
+            application.state.discovery_responder = _discovery
+        except Exception:
+            pass
 
     if require_auth is not None:
         auth_enabled = bool(require_auth)
@@ -205,17 +223,28 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             return auth_header[7:].strip()
         return None
 
+    def _verify_any_user(tok: str | None, snapshot: dict[str, int]) -> str | None:
+        if not tok or tok.count(":") != 3:
+            return None
+        candidate_user = tok.split(":", 1)[0]
+        verified = _verify_session_token(tok, candidate_user, auth_secret, snapshot)
+        if not verified:
+            return None
+        if hmac.compare_digest(verified, auth_username) or user_store.user_exists(verified):
+            return verified
+        return None
+
     def _current_user(request: Request) -> str | None:
         with revoked_lock:
             _prune_revoked_locked(int(time.time()))
             snapshot = dict(revoked_tokens)
         cookie_token = request.cookies.get("soc_session")
-        user = _verify_session_token(cookie_token, auth_username, auth_secret, snapshot)
+        user = _verify_any_user(cookie_token, snapshot)
         if user:
             return user
         auth_header = request.headers.get("authorization", "")
         if auth_header.lower().startswith("bearer "):
-            return _verify_session_token(auth_header[7:].strip(), auth_username, auth_secret, snapshot)
+            return _verify_any_user(auth_header[7:].strip(), snapshot)
         return None
 
     def _is_same_origin_or_allowed(origin_or_referer: str, request: Request) -> bool:
@@ -239,7 +268,12 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         method = request.method.upper()
         is_mutating = method in {"POST", "PUT", "DELETE", "PATCH"}
 
-        if is_mutating and path.startswith("/api/"):
+        is_agent_machine_route = (
+            path in {"/api/agents/register", "/api/agents/heartbeat", "/api/agents/events", "/api/agents/enrich-hash"}
+            or (method == "GET" and path.startswith("/api/agents/") and path.endswith("/commands"))
+            or (method == "POST" and path.startswith("/api/agents/") and path.endswith("/ack"))
+        )
+        if is_mutating and path.startswith("/api/") and not is_agent_machine_route:
             sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
             if sec_fetch_site == "cross-site":
                 return JSONResponse(status_code=403, content={"detail": "Cross-site request blocked"})
@@ -253,17 +287,17 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
             csrf_cookie = request.cookies.get("soc_csrf")
             csrf_header = request.headers.get("x-csrf-token")
             uses_bearer = (request.headers.get("authorization") or "").lower().startswith("bearer ")
-            if csrf_cookie and not uses_bearer and path != "/api/auth/login":
+            if csrf_cookie and not uses_bearer and path not in {"/api/auth/login", "/api/auth/signup"}:
                 if not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
                     return JSONResponse(status_code=403, content={"detail": "Invalid CSRF token"})
 
-        if auth_enabled and method != "OPTIONS" and path.startswith("/api/"):
-            open_paths = {"/api/auth/status", "/api/auth/login", "/api/auth/logout"}
+        if auth_enabled and method != "OPTIONS" and path.startswith("/api/") and not is_agent_machine_route:
+            open_paths = {"/api/auth/status", "/api/auth/login", "/api/auth/signup", "/api/auth/logout"}
             if path not in open_paths and _current_user(request) is None:
                 return JSONResponse(status_code=401, content={"detail": "Authentication required"})
 
         client_ip = _client_ip(request)
-        if path == "/api/auth/login" and method == "POST":
+        if path in {"/api/auth/login", "/api/auth/signup"} and method == "POST":
             if not rate_limiter.allow("login", client_ip, limit=10, window_seconds=60):
                 return JSONResponse(status_code=429, content={"detail": "Too many login attempts. Please wait and try again."})
         elif method == "POST" and (
@@ -300,47 +334,61 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
         allow_origins=allowed_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
+        allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Agent-Id", "X-Agent-Timestamp", "X-Agent-Signature", "X-Agent-Key"],
     )
+
+    def _issue_auth_response(request: Request, username: str, role: str = "analyst") -> JSONResponse:
+        token = _sign_session_token(username, auth_secret)
+        csrf_token = secrets.token_urlsafe(24)
+        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        response = JSONResponse({"authenticated": True, "username": username, "role": role, "token": token})
+        response.set_cookie(key="soc_session", value=token, httponly=True, samesite="lax", secure=is_https, max_age=SESSION_TTL_SECONDS)
+        response.set_cookie(key="soc_csrf", value=csrf_token, httponly=False, samesite="lax", secure=is_https, max_age=SESSION_TTL_SECONDS)
+        return response
 
     @application.get("/api/auth/status")
     def auth_status(request: Request) -> dict[str, Any]:
-        user = _current_user(request) if auth_enabled else auth_username
+        has_users = user_store.count_users() > 0
+        user = _current_user(request) if auth_enabled else (auth_username if not has_users else None)
         return {
             "auth_enabled": auth_enabled,
             "authenticated": bool(user) if auth_enabled else True,
             "username": user,
+            "has_users": has_users,
+            "needs_signup": bool(auth_enabled and not has_users),
         }
+
+    @application.post("/api/auth/signup", status_code=201)
+    def auth_signup(request: Request, payload: dict[str, Any]) -> JSONResponse:
+        allow_signup = os.environ.get("SOC_ALLOW_SIGNUP", "true").strip().lower() not in {"0", "false", "no", "off"}
+        if not allow_signup and user_store.count_users() > 0:
+            raise HTTPException(status_code=403, detail="Signup is disabled. Ask an admin to sign in.")
+        username = str(payload.get("username") or "").strip()
+        password = str(payload.get("password") or "")
+        confirm = payload.get("confirm_password")
+        if confirm is not None and password != str(confirm):
+            raise HTTPException(status_code=400, detail="Passwords do not match")
+        try:
+            acct = user_store.create_user(username, password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        resp = _issue_auth_response(request, acct["username"], acct["role"])
+        resp.status_code = 201
+        return resp
 
     @application.post("/api/auth/login")
     def auth_login(request: Request, payload: dict[str, Any]) -> JSONResponse:
         username = str(payload.get("username") or "").strip()
         password = str(payload.get("password") or "")
-        if not auth_password or not (
+        acct = user_store.authenticate(username, password)
+        if acct is not None:
+            return _issue_auth_response(request, acct["username"], acct["role"])
+        # Legacy env fallback when no DB users have been created yet (keeps existing tests/deploys compatible)
+        if user_store.count_users() == 0 and auth_password and (
             hmac.compare_digest(username, auth_username) and hmac.compare_digest(password, auth_password)
         ):
-            raise HTTPException(status_code=401, detail="Invalid username or password")
-        token = _sign_session_token(auth_username, auth_secret)
-        csrf_token = secrets.token_urlsafe(24)
-        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
-        response = JSONResponse({"authenticated": True, "username": auth_username, "token": token})
-        response.set_cookie(
-            key="soc_session",
-            value=token,
-            httponly=True,
-            samesite="lax",
-            secure=is_https,
-            max_age=SESSION_TTL_SECONDS,
-        )
-        response.set_cookie(
-            key="soc_csrf",
-            value=csrf_token,
-            httponly=False,
-            samesite="lax",
-            secure=is_https,
-            max_age=SESSION_TTL_SECONDS,
-        )
-        return response
+            return _issue_auth_response(request, auth_username, "admin")
+        raise HTTPException(status_code=401, detail="Invalid username or password")
 
     @application.post("/api/auth/logout")
     def auth_logout(request: Request) -> JSONResponse:
@@ -358,6 +406,8 @@ def create_app(db_path: str = "events.db", require_auth: bool | None = None):
     application.include_router(create_detection_router(detection_store))
     application.include_router(create_baseline_router(baseline_store))
     application.include_router(create_nids_router(nids_engine, nids_sensor))
+    application.include_router(create_agents_router(agent_service))
+    application.include_router(create_web_filter_router(agent_service))
 
 
     @application.get("/", response_class=HTMLResponse)
@@ -1106,14 +1156,15 @@ def _resolve_db_path() -> str:
         data_dir = Path(data_dir_env)
         data_dir.mkdir(parents=True, exist_ok=True)
         db_file = data_dir / "events.db"
-        seed_file = APP_DIR / "seed.sqlite"
-        if not db_file.exists() and seed_file.exists():
-            shutil.copy2(seed_file, db_file)
+        for seed_file in (PROJECT_ROOT / "seed.sqlite", APP_DIR / "seed.sqlite"):
+            if not db_file.exists() and seed_file.exists():
+                shutil.copy2(seed_file, db_file)
+                break
         return str(db_file)
     return str(APP_DIR / "events.db")
 
 
-if "PYTEST_CURRENT_TEST" not in os.environ:
+if "PYTEST_CURRENT_TEST" not in os.environ and os.environ.get("SOC_SKIP_AUTO_APP", "").strip() != "1":
     _load_runtime_env()
     app = create_app(_resolve_db_path()) if FastAPI is not None else None
 else:

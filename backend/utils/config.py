@@ -33,7 +33,7 @@ def load_env(env_path: str | os.PathLike[str] | None = None) -> Mapping[str, str
         return loaded
     except ImportError:
         pass
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
