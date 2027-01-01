@@ -2,73 +2,60 @@
 
 > **3rd-Year College Cybersecurity Demonstration Project**
 
-A lightweight, configurable security monitoring prototype for Windows endpoints. Demonstrates the end-to-end security operations lifecycle: collecting Windows event logs, normalizing data, detecting suspicious patterns via configurable GUI rules, identifying abnormal behavior via baseline engines, correlating multi-event incidents, scoring risk deterministically, enriching indicators with Threat Intelligence (VirusTotal, AbuseIPDB, AlienVault OTX), investigating threats with an LLM, and presenting findings on an analyst SOC dashboard with human approval workflows.
+A lightweight, configurable security monitoring prototype for Windows endpoints. Demonstrates the end-to-end security operations lifecycle: collecting Windows event logs, normalizing data, detecting suspicious patterns via configurable GUI rules, identifying abnormal behavior via baseline engines, correlating multi-event incidents, scoring risk deterministically, enriching indicators with Threat Intelligence (VirusTotal, AbuseIPDB, AlienVault OTX), investigating threats with an LLM, presenting findings on an analyst SOC dashboard with human approval workflows, and extending the core pipeline with ML anomaly detection, MITRE ATT&CK mapping, a zero-driver NIDS, SOAR containment playbooks, a tamper-evident evidence ledger, and a real-time Windows endpoint agent.
 
 ---
 
 ## 1. System Architecture
 
 ```text
-              ┌──────────────────────────┐
-              │     Windows Computer     │
-              │                          │
-              │   Windows Event Logs     │
-              └────────────┬─────────────┘
-                           │
-                           ▼
-              ┌──────────────────────────┐
-              │   Python Event Collector │
-              │                          │
-              │ Windows Event Log API    │
-              └────────────┬─────────────┘
-                           │
-                           ▼
-              ┌──────────────────────────┐
-              │   Event Normalization    │
-              └────────────┬─────────────┘
-                           │
-                           ▼
-              ┌──────────────────────────┐
-              │     SQLite Database      │
-              └────────────┬─────────────┘
-                  ┌────────┴─────────┐
-                  ▼                  ▼
-        ┌──────────────────┐ ┌──────────────────┐
-        │ Detection Rules  │ │ Baseline Engine  │
-        │                  │ │                  │
-        │ GUI Configured   │ │ GUI Configured   │
-        └────────┬─────────┘ └────────┬─────────┘
-                 └─────────┬──────────┘
-                           ▼
-                ┌─────────────────────┐
-                │ Event Correlation   │
-                └──────────┬──────────┘
-                           ▼
-                ┌─────────────────────┐
-                │    Risk Scoring     │
-                └──────────┬──────────┘
-                           ▼
-              ┌──────────────────────────┐
-              │ Threat Intelligence APIs │
-              │                          │
-              │ VirusTotal               │
-              │ AbuseIPDB                │
-              │ AlienVault OTX           │
-              └────────────┬─────────────┘
-                           │
-                           ▼
-              ┌──────────────────────────┐
-              │   LLM Investigation      │
-              │                          │
-              │   OpenAI GPT (or Mock)   │
-              └────────────┬─────────────┘
-                           │
-                           ▼
-              ┌──────────────────────────┐
-              │       SOC Dashboard      │
-              │                          │
-              │  Web UI + Human Approval │
-              └──────────────────────────┘
+   ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
+   │  Windows Event    │   │ Endpoint Agent    │   │ Zero-Driver NIDS  │
+   │  Logs (pywin32)   │   │ (agent/, file/    │   │ (psutil, PCAP,    │
+   │  & Sysmon Reader  │   │  web/quarantine)  │   │  10 signatures)   │
+   └─────────┬─────────┘   └─────────┬─────────┘   └─────────┬─────────┘
+             │                       │                       │
+             │         HMAC/Key API  ▼                       │
+             │           ┌────────────────────┐              │
+             │           │  backend/agents/   │              │
+             │           │  (AI copilot, ML   │              │
+             │           │  file/domain, web  │              │
+             │           │  filter)           │              │
+             │           └─────────┬──────────┘              │
+             ▼                     ▼                         ▼
+        ┌──────────────────────────────────────────────────────────┐
+        │            Event Normalization & SQLite Store            │
+        └────────────────────────────┬─────────────────────────────┘
+                ┌────────────────────┼────────────────────┐
+                ▼                    ▼                    ▼
+     ┌──────────────────┐ ┌──────────────────┐ ┌──────────────────┐
+     │ Detection Rules  │ │ Baseline Engine  │ │ ML Anomaly       │
+     │ (GUI Configured) │ │ (GUI Configured) │ │ (IsolationForest)│
+     └────────┬─────────┘ └────────┬─────────┘ └────────┬─────────┘
+              └────────────────────┼────────────────────┘
+                                   ▼
+                 ┌──────────────────────────────────┐
+                 │ Event Correlation + Risk Scoring │
+                 │       + MITRE ATT&CK Mapper      │
+                 └─────────────────┬────────────────┘
+                                   ▼
+                 ┌──────────────────────────────────┐
+                 │ Threat Intelligence APIs         │
+                 │ (VirusTotal, AbuseIPDB, OTX)     │
+                 └─────────────────┬────────────────┘
+                                   ▼
+                 ┌──────────────────────────────────┐
+                 │ LLM Investigation (or Mock)      │
+                 └─────────────────┬────────────────┘
+                                   ▼
+       ┌────────────────────────────────────────────────────┐
+       │        SOC Dashboard (Web UI + Human Approval)     │
+       └──────────────┬──────────────────────┬──────────────┘
+                      ▼                      ▼
+       ┌──────────────────────────┐ ┌────────────────────────────┐
+       │ SOAR Playbooks & Opt-In  │ │ SentinelX Evidence         │
+       │ Firewall (backend/soar/) │ │ Ledger (backend/evidence/) │
+       └──────────────────────────┘ └────────────────────────────┘
 ```
 
 ---
@@ -78,23 +65,59 @@ A lightweight, configurable security monitoring prototype for Windows endpoints.
 ```text
 project/
 ├── backend/
+│   ├── agents/
+│   │   ├── api.py                      # /api/agents & /api/web-filter FastAPI routers
+│   │   ├── service.py                  # Agent telemetry, hash enrichment, and ingestion
+│   │   ├── store.py                    # SQLite persistence for agents, quarantine, blocklist
+│   │   ├── ai_copilot.py               # Endpoint posture & quarantine AI analysis
+│   │   ├── ml_domain_detector.py       # ML domain risk scoring
+│   │   ├── ml_file_detector.py         # ML file risk scoring
+│   │   ├── web_filter.py               # Domain validation and blocklist rules
+│   │   └── discovery.py                # Local network agent discovery
 │   ├── collector/
-│   │   ├── windows_event_collector.py  # pywin32 Windows event log reader
+│   │   ├── windows_event_collector.py  # Rotation-safe pywin32 Windows event log reader
+│   │   ├── continuous_collector.py     # Background polling collector
+│   │   ├── sysmon_collector.py         # Sysmon channel collector
+│   │   ├── ip_pool.py                  # IP pool helpers for simulations
 │   │   └── simulator.py                # Safe synthetic event scenario generator
 │   ├── normalization/
 │   │   └── normalizer.py               # Event normalization logic
 │   ├── correlation/
+│   │   ├── correlation_engine.py       # Entity-based & event-overlap correlation
 │   │   ├── incident_store.py           # SQLite persistence for correlated incidents
+│   │   ├── api.py                      # Correlation API helpers
 │   │   └── models.py                   # Incident and CorrelationSignal models
 │   ├── detection/
 │   │   ├── rules.py                    # Configurable detection rules
 │   │   └── engine.py                   # Rule evaluation engine
 │   ├── baseline/
 │   │   └── baseline_engine.py          # Behavioral baseline deviation detection
+│   ├── ml/
+│   │   ├── anomaly_detector.py         # Isolation Forest rolling-window anomaly detector
+│   │   └── ml_store.py                 # SQLite persistence for ML models/results
+│   ├── mitre/
+│   │   └── attack_mapper.py            # Automated MITRE ATT&CK technique mapping
+│   ├── nids/
+│   │   ├── api.py                      # /api/nids FastAPI router
+│   │   ├── engine.py                   # Flow evaluation & SIEM escalation
+│   │   ├── pcap_parser.py              # Pure-Python .pcap packet parser
+│   │   ├── sensor.py                   # Live psutil connection monitor & scenarios
+│   │   ├── signatures.py               # Suricata-style signature definitions
+│   │   └── store.py                    # SQLite persistence for flows, alerts, signatures
+│   ├── soar/
+│   │   ├── playbook_engine.py          # Audited containment playbooks (blocklist/quarantine)
+│   │   └── firewall.py                 # Opt-in Windows Defender Firewall enforcement
+│   ├── evidence/
+│   │   ├── ledger.py                   # Append-only SHA-256 hash-chained ledger
+│   │   ├── server.py                   # Authenticated FastAPI evidence receiver
+│   │   └── forwarder.py                # Bounded SQLite retry queue with backoff
 │   ├── scoring/
-│   │   └── risk_scoring.py             # Deterministic risk scoring
+│   │   ├── scoring_engine.py           # Deterministic risk scoring engine
+│   │   ├── score_store.py              # SQLite persistence for incident scores
+│   │   └── models.py                   # Risk score models
 │   ├── storage/
 │   │   ├── pipeline.py                 # Pipeline orchestrator
+│   │   ├── sqlite_store.py             # Deduplication & archive rotation
 │   │   └── demo_rules.py               # Default rule seeding
 │   ├── threat_intel/
 │   │   ├── __init__.py                 # ThreatIntelDispatcher & available providers
@@ -108,34 +131,69 @@ project/
 │   │   └── ioc_extractor.py            # Strict regex & IP validator IOC extractor
 │   └── llm/
 │       └── investigator.py             # LLM-based threat investigation (mock fallback)
+├── agent/
+│   ├── __main__.py                     # CLI entrypoint (`python -m agent`)
+│   ├── client.py                       # EndpointAgent loop (register, heartbeat, commands)
+│   ├── config.py                       # Agent configuration & remediation modes
+│   ├── auth.py                         # HMAC-SHA256 / X-Agent-Key request signing & verification
+│   ├── scanner.py                      # File scanning & hash extraction
+│   ├── watcher.py                      # Real-time directory watcher
+│   ├── quarantine.py                   # Local quarantine vault
+│   ├── queue.py                        # Offline event delivery queue
+│   ├── web_blocker.py                  # Local domain blocking
+│   ├── discovery.py                    # SIEM backend discovery
+│   ├── install_agent.ps1               # Agent setup script
+│   └── requirements-agent.txt          # Minimal agent dependencies
+├── agent_service/
+│   ├── install_persistent_agent.ps1    # Persistent Windows service installer
+│   └── uninstall_persistent_agent.ps1  # Persistent Windows service uninstaller
+├── installer/
+│   ├── install_service.ps1             # Service install helper
+│   └── WindowsSecuritySOC.iss          # Inno Setup installer definition
+├── scripts/
+│   ├── train_real_data.py              # Isolation Forest training script
+│   ├── verify_eicar_agent.py           # Endpoint agent EICAR verification
+│   ├── verify_fixes.py                 # Fix verification checks
+│   └── verify_web_filter.py            # Web filter verification
 ├── frontend/
-│   └── (SOC dashboard web UI)
-├── tests/
+│   └── index.html                      # Single-file SOC dashboard web UI
+├── tests/                              # 26 pytest/unittest modules
 │   ├── test_windows_event_collector.py
 │   ├── test_normalization_and_storage.py
 │   ├── test_detection.py
 │   ├── test_baseline.py
 │   ├── test_correlation.py
 │   ├── test_scoring.py
+│   ├── test_ml_anomaly.py
+│   ├── test_nids.py
+│   ├── test_soar.py
+│   ├── test_endpoint_agent.py
+│   ├── test_agent_ai_ml.py
+│   ├── test_web_filter.py
 │   ├── test_ioc_extractor.py
 │   ├── test_threat_intel.py
 │   ├── test_llm.py
+│   ├── test_main_api.py
+│   ├── test_security_hardening.py
 │   ├── test_integration.py
 │   ├── test_e2e_scenarios.py
 │   └── ...
-├── .env
-├── .env.example
-├── .gitignore
-├── analyze_threat_intel.py             # Threat intel analysis section (VirusTotal + OTX)
+├── .env                                # Local secrets (not committed to git)
+├── .env.example                        # Environment variable template
+├── agent_launcher.py                   # Endpoint agent launcher wrapper
+├── agent_service_launcher.py           # Persistent agent service launcher
+├── demo_live_attack.ps1                # Live attack simulation demo script
+├── demo_live_collector.py              # Live Windows collector demo
+├── demo_teacher.py                     # Guided demo script for evaluation
+├── launch_soc.py                       # Unified SOC launcher
+├── main.py                             # Root entrypoint
+├── verify_ledger.py                    # Evidence ledger integrity verifier
 ├── COMPLETE_GUIDE.txt
 ├── DEPLOYMENT_GUIDE.txt
 ├── DFD_Project.md
 ├── README.md
 ├── requirements.txt
-├── run_collector.py
-├── run_full_task.py
-├── verify_threat_intel.py
-└── events.db
+└── events.db                           # Local SQLite database
 ```
 
 ---
@@ -177,6 +235,11 @@ python run_full_task.py --scenario malicious_ip
 python analyze_threat_intel.py --indicator 203.0.113.150 --type ip
 ```
 
+### Run the Endpoint Agent
+```powershell
+python -m agent --server http://127.0.0.1:8000 --watch-dir C:\path\to\watch
+```
+
 ### Run the Test Suite
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
@@ -206,6 +269,40 @@ python -m unittest discover -s tests -p "test_*.py" -v
 | `/api/baselines` | `GET/POST` | List and create behavioral baselines |
 | `/api/baselines/{id}` | `PUT/DELETE`| Update and delete behavioral baselines |
 | `/api/threat-intel/status`| `GET` | Health and connectivity status of TI feeds |
+| `/api/ml/status` | `GET` | ML anomaly detector status and metrics |
+| `/api/ml/train` | `POST` | Train Isolation Forest anomaly model |
+| `/api/ml/retrain-from-feedback` | `POST` | Retrain ML model using analyst classification feedback |
+| `/api/ml/analyze` | `POST` | Score events with the ML anomaly detector |
+| `/api/nids/status` | `GET` | NIDS sensor state, analytics, and supported scenarios |
+| `/api/nids/sensor/start` | `POST` | Start live `psutil` connection monitoring |
+| `/api/nids/sensor/stop` | `POST` | Stop live NIDS monitoring |
+| `/api/nids/sensor/scan` | `POST` | Run one-shot live network connection scan |
+| `/api/nids/alerts` | `GET` | List NIDS alerts (`status`, `severity` filters) |
+| `/api/nids/flows` | `GET` | List captured/simulated network flows |
+| `/api/nids/simulate` | `POST` | Execute synthetic network attack scenario |
+| `/api/nids/ingest` | `POST` | Ingest a batch of network flows (up to 500) |
+| `/api/nids/pcap` | `POST` | Upload and parse a `.pcap` file (up to 10 MB) |
+| `/api/nids/signatures` | `GET/POST` | List and create Suricata-style NIDS signatures |
+| `/api/nids/signatures/{sid}` | `PUT/DELETE` | Update or delete a NIDS signature |
+| `/api/soar/status` | `GET` | SOAR playbook status, blocklist, and enforcement mode |
+| `/api/soar/block-ip` | `POST` | Block an IP (audited; live firewall opt-in only) |
+| `/api/soar/unblock-ip` | `POST` | Remove an IP from the blocklist |
+| `/api/soar/restore-asset` | `POST` | Restore a quarantined asset |
+| `/api/evidence/status` | `GET` | Evidence forwarder queue and checkpoint status |
+| `/api/evidence/flush` | `POST` | Flush queued events to the SentinelX evidence server |
+| `/api/agents/register` | `POST` | Register an endpoint agent (HMAC / `X-Agent-Key`) |
+| `/api/agents/heartbeat` | `POST` | Report agent heartbeat and telemetry |
+| `/api/agents/enrich-hash` | `POST` | Enrich a file SHA-256 hash against Threat Intel |
+| `/api/agents/events` | `POST` | Ingest endpoint agent security events |
+| `/api/agents/{agent_id}/commands` | `GET/POST` | Fetch pending agent commands or enqueue one |
+| `/api/agents` | `GET` | List registered endpoint agents (dashboard) |
+| `/api/agents/quarantine` | `GET` | List quarantined files across agents |
+| `/api/agents/blocklist` | `GET/POST` | Manage SHA-256 hash blocklist |
+| `/api/agents/ml/status` | `GET` | Agent file/domain ML detector status |
+| `/api/agents/ai-posture` | `POST` | Run AI posture analysis for an endpoint |
+| `/api/web-filter/rules` | `GET` | List web-filter domain rules |
+| `/api/web-filter/block` | `POST` | Block a domain across endpoint agents |
+| `/api/web-filter/unblock` | `POST` | Unblock a domain |
 
 ---
 
@@ -225,7 +322,7 @@ For every attack, all IP addresses present in the evidence are checked against t
 
 ## 7. Test Suite & Validation
 
-The test suite contains **58 comprehensive automated tests** organized across three tiers:
+The test suite has grown to **26 test modules** covering both the original three-tier core suite and the extended subsystems:
 
 - **Unit Tests (37 tests)**:
   - Windows Event Collector & simulator integrity (`test_windows_event_collector.py`)
@@ -249,6 +346,15 @@ The test suite contains **58 comprehensive automated tests** organized across th
   - Scenario 2: Failed Logins + Success (Account Compromise)
   - Scenario 3: Suspicious Process Execution (`powershell.exe`)
   - Scenario 4: Malicious IP Threat Intelligence Enrichment
+- **Extended Subsystem Tests**:
+  - ML anomaly detection (`test_ml_anomaly.py`)
+  - Zero-driver NIDS engine, signatures, and PCAP parsing (`test_nids.py`)
+  - SOAR playbooks and safety guardrails (`test_soar.py`)
+  - Endpoint agent, quarantine, and HMAC auth (`test_endpoint_agent.py`)
+  - Agent AI copilot and ML file/domain detectors (`test_agent_ai_ml.py`)
+  - Web filter domain validation and blocklist (`test_web_filter.py`)
+  - FastAPI routes, security hardening, analyst signup, and approvals (`test_main_api.py`, `test_security_hardening.py`, `test_analyst_signup.py`, `test_human_approval.py`)
+  - Pipeline, real-event normalization, TI analysis, and upgrades (`test_pipeline.py`, `test_real_event_normalization.py`, `test_threat_intel_analysis.py`, `test_step1_step2.py`, `test_upgrades.py`)
 
 ---
 
@@ -334,10 +440,10 @@ The prototype now includes the following implemented modules beyond the initial 
 
 - **Rotation-Safe Windows Collector** (`backend/collector/windows_event_collector.py`, `continuous_collector.py`): Catch-up pagination (`max_catchup_records=1000`), explicit `event_gap_detected` and `log_cursor_reset` warning events (never fabricating Windows Event ID `1102`/`104`), and cursor commit only after successful pipeline processing.
 - **SQLite Deduplication & Retention** (`backend/storage/sqlite_store.py`): Partial `UNIQUE` index on non-null `event_id` with `INSERT OR IGNORE`, plus `rotate_and_archive()` writing gzipped JSONL archives with `.sha256` sidecar checksums without deleting incident timelines.
-- **Deterministic Risk Scoring & Rolling-Window ML** (`backend/scoring/scoring_engine.py`, `backend/ml/anomaly_detector.py`): `run_simulation()` and `run_mixed_simulation()` default to deterministic scoring (`randomize_severity=False`). Isolation Forest aligns `batch_burst_count` with the rolling evaluation window and exposes raw unsupervised `raw_is_anomaly` flags (`use_indicator_gate=False`) for honest benchmarking.
+- **Deterministic Risk Scoring & Rolling-Window ML** (`backend/scoring/scoring_engine.py`, `backend/ml/anomaly_detector.py`, `backend/ml/ml_store.py`): `run_simulation()` and `run_mixed_simulation()` default to deterministic scoring (`randomize_severity=False`). Isolation Forest aligns `batch_burst_count` with the rolling evaluation window and exposes raw unsupervised `raw_is_anomaly` flags (`use_indicator_gate=False`) for honest benchmarking.
 - **Entity-Based Persistent Correlation** (`backend/correlation/correlation_engine.py`): Merges signals within the correlation window on overlapping `matched_event_ids` **or** shared `source_ip`, `username`, or `hostname:process_name` entities, supports merging into open `existing_incidents`, and records auditable `correlation_reasons`.
-- **MITRE ATT&CK Mapper & SOAR Playbooks** (`backend/mitre/attack_mapper.py`, `backend/soar/playbook_engine.py`): Automated technique mapping and audited simulation-mode containment playbooks (IP blocklist / asset quarantine logged in SQLite).
-- **Zero-Driver NIDS Subsystem** (`backend/nids/`): Live `psutil` TCP/UDP connection monitor, Suricata-style signature engine (10 seeded rules), pure-Python `.pcap` parser, 8 synthetic network attack scenarios, and SIEM escalation.
+- **MITRE ATT&CK Mapper & SOAR Playbooks** (`backend/mitre/attack_mapper.py`, `backend/soar/playbook_engine.py`, `backend/soar/firewall.py`): Automated technique mapping and audited simulation-mode containment playbooks (IP blocklist / asset quarantine logged in SQLite). Live Windows Defender Firewall enforcement via `netsh advfirewall` is disabled by default (`SOAR_LIVE_ENFORCE=false`) and strictly gated by allowlists (local interfaces, `SOAR_PROTECTED_IPS`, and `EVIDENCE_SERVER_URL`).
+- **Zero-Driver NIDS Subsystem** (`backend/nids/`, `/api/nids`): Live `psutil` TCP/UDP connection monitor, Suricata-style signature engine (10 seeded rules), pure-Python `.pcap` parser, 8 synthetic network attack scenarios, REST router (`backend/nids/api.py`), and SIEM escalation.
 - **SentinelX Tamper-Evident Remote Evidence Service** (`backend/evidence/` + `verify_ledger.py`):
   - `backend/evidence/ledger.py`: Append-only segmented SHA-256 hash-chained ledger with per-device monotonic sequence enforcement and signed checkpoints (`HMAC-SHA256` via `EVIDENCE_SIGNING_KEY` or `Ed25519` via `cryptography`).
   - `backend/evidence/server.py`: Authenticated FastAPI receiver (`/v1/events`, `/v1/heartbeat`, `/v1/health/agents`, `/v1/checkpoints`) with constant-time per-agent token checks and honest heartbeat timeout wording.
@@ -346,6 +452,10 @@ The prototype now includes the following implemented modules beyond the initial 
     ```powershell
     python verify_ledger.py --ledger-dir evidence_ledger --signing-key $env:EVIDENCE_SIGNING_KEY
     ```
+- **Real-Time Windows Endpoint Agent & Backend Agent Subsystem** (`agent/`, `agent_service/`, `installer/`, `backend/agents/`):
+  - **Endpoint Agent (`agent/`)**: CLI (`python -m agent`) with real-time directory watching (`watcher.py`), file hashing/scanning (`scanner.py`), local quarantine vault (`quarantine.py`), offline delivery queue (`queue.py`), local domain blocking (`web_blocker.py`), SIEM discovery (`discovery.py`), and HMAC-SHA256 / `X-Agent-Key` request authentication (`auth.py`).
+  - **Persistent Service & Installer (`agent_service/`, `installer/`)**: PowerShell scripts to install/uninstall the persistent agent service and an Inno Setup script (`WindowsSecuritySOC.iss`).
+  - **Backend Agent Services (`backend/agents/`)**: Authenticated `/api/agents` and `/api/web-filter` FastAPI routers (`api.py`), event ingestion and hash enrichment (`service.py`), SQLite persistence (`store.py`), AI posture/quarantine copilot (`ai_copilot.py`), ML file/domain risk detectors (`ml_file_detector.py`, `ml_domain_detector.py`), and domain validation (`web_filter.py`).
 
 ## 10. Remaining Limitations & Future Scope
 
@@ -355,7 +465,7 @@ The prototype now includes the following implemented modules beyond the initial 
 
 ---
 
-## 10. License
+## 11. License
 
 This project is released under the **MIT License**.
 
